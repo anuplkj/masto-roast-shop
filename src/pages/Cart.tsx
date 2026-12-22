@@ -1,3 +1,4 @@
+import { cartIssue } from "@/lib/cart-check";
 import { Link } from "react-router-dom";
 import { Minus, Plus, Trash2, ArrowRight } from "lucide-react";
 import Header from "@/components/Header";
@@ -11,7 +12,7 @@ import { formatNPR } from "@/lib/api";
 import { useSettings } from "@/hooks/useSettings";
 
 export default function Cart() {
-  const { items, update, remove, subtotal, productsById } = useCart();
+  const { items, update, remove, subtotal, loading, invalid, failed, productsById } = useCart();
   const { data: settings } = useSettings();
   const flat = settings?.shipping_flat_rate ?? 200;
   const threshold = settings?.free_shipping_threshold ?? 3000;
@@ -25,7 +26,7 @@ export default function Cart() {
       <section className="container py-12">
         <h1 className="font-serif text-4xl text-espresso">Your cart</h1>
 
-        {items.length === 0 ? (
+        {loading ? <p>Checking available bags…</p> : failed ? <p role="alert">Could not load stock. <button onClick={() => location.reload()}>Retry</button></p> : items.length === 0 ? (
           <div className="mt-10 rounded-xl border border-dashed border-border bg-card p-12 text-center">
             <p className="text-muted-foreground">Your cart is empty.</p>
             <Button asChild className="mt-6"><Link to="/shop">Shop coffee</Link></Button>
@@ -35,9 +36,15 @@ export default function Cart() {
             <div className="lg:col-span-2 space-y-3">
               {items.map((it) => {
                 const p = productsById.get(it.productId);
-                if (!p) return null;
-                const v = p.variants.find((x) => x.weight === it.weight);
-                if (!v) return null;
+                const v = p?.variants.find(x => x.weight === it.weight);
+                const issue = cartIssue(it,p);
+                if (!p || !v || !p.active || v.price_npr <= 0) return (
+                  <div key={it.productId+it.weight} className="rounded-xl border p-4">
+                    <p>{p?.name || it.slug || "Coffee"} · {it.weight} × {it.qty}</p>
+                    <p role="alert">{issue}</p>
+                    <button className="underline" onClick={() => remove(it.productId,it.weight)}>Remove bag</button>
+                  </div>
+                );
                 return (
                   <div key={`${it.productId}-${it.weight}`} className="flex gap-4 rounded-xl border border-border/60 bg-card p-4">
                     <ProductImage className="h-24 w-24 shrink-0 rounded-md" src={p.image_url} alt={p.name} />
@@ -51,11 +58,12 @@ export default function Cart() {
                           <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
+                      {issue && <p role="alert" className="text-destructive">{issue}</p>}
                       <div className="mt-3 flex items-center justify-between">
                         <div className="inline-flex items-center rounded-md border border-border">
                           <button onClick={() => update(it.productId, it.weight, it.qty - 1)} className="px-2 py-1.5 hover:bg-secondary"><Minus className="h-3.5 w-3.5" /></button>
                           <span className="w-8 text-center text-sm">{it.qty}</span>
-                          <button onClick={() => update(it.productId, it.weight, it.qty + 1)} className="px-2 py-1.5 hover:bg-secondary"><Plus className="h-3.5 w-3.5" /></button>
+                          <button disabled={it.qty >= v.stock} onClick={() => update(it.productId, it.weight, it.qty + 1)} className="px-2 py-1.5 hover:bg-secondary"><Plus className="h-3.5 w-3.5" /></button>
                         </div>
                         <div className="font-medium">{formatNPR(v.price_npr * it.qty)}</div>
                       </div>
@@ -67,7 +75,7 @@ export default function Cart() {
 
             <aside className="h-fit rounded-xl border border-border/60 bg-card p-6">
               <h2 className="font-serif text-xl text-espresso">Order summary</h2>
-              <dl className="mt-5 space-y-2 text-sm">
+              {invalid ? <p className="mt-4">Resolve the items marked above before checkout.</p> : <><dl className="mt-5 space-y-2 text-sm">
                 <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd>{formatNPR(subtotal)}</dd></div>
                 <div className="flex justify-between"><dt className="text-muted-foreground">Shipping</dt><dd>{shipping === 0 ? "Free" : formatNPR(shipping)}</dd></div>
                 {subtotal > 0 && shipping > 0 && (
@@ -81,7 +89,7 @@ export default function Cart() {
               </dl>
               <Button asChild size="lg" className="mt-6 w-full bg-espresso text-cream hover:bg-espresso/90">
                 <Link to="/checkout">Checkout <ArrowRight className="ml-2 h-4 w-4" /></Link>
-              </Button>
+              </Button></>}
             </aside>
           </div>
         )}

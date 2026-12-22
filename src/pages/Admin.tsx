@@ -12,12 +12,13 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useRequireAdmin } from "@/hooks/useRequireAdmin";
-import { fetchProducts, fetchSettings, fetchGallery, formatNPR, WEIGHTS, type Product, type Settings, type Weight } from "@/lib/api";
+import { fetchProducts, fetchAdminSettings, fetchGallery, formatNPR, WEIGHTS, type Product, type Settings, type Weight } from "@/lib/api";
 import { uploadImage, deleteImage } from "@/lib/upload";
 import { toast } from "@/hooks/use-toast";
 
 export default function Admin() {
   const { signOut } = useAuth();
+  const cache = useQueryClient();
   const navigate = useNavigate();
   const { ready, loading } = useRequireAdmin();
 
@@ -25,7 +26,7 @@ export default function Admin() {
     return <div className="flex min-h-screen items-center justify-center bg-cream">Loading…</div>;
   }
 
-  const logout = async () => { await signOut(); navigate("/admin/login"); };
+  const logout = async () => { await signOut(); cache.clear(); navigate("/admin/login"); };
 
 
   return (
@@ -69,10 +70,11 @@ export default function Admin() {
 // ============ ORDERS ============
 function OrdersTab() {
   const qc = useQueryClient();
-  const { data: orders = [] } = useQuery({
-    queryKey: ["admin-orders"],
+  const { data: orders = [], isLoading, isError, refetch } = useQuery({
+    queryKey: ["admin-orders"], gcTime: 0, refetchInterval: 15000, refetchOnReconnect: "always",
     queryFn: async () => {
-      const { data } = await supabase.from("orders").select("*, items:order_items(*)").order("created_at", { ascending: false });
+      const { data, error } = await supabase.from("orders").select("*, items:order_items(*), notification:order_notifications(*)").order("created_at", { ascending: false });
+      if (error) throw error;
       return data ?? [];
     },
   });
@@ -89,15 +91,26 @@ function OrdersTab() {
       .on("postgres_changes", { event: "*", schema: "public", table: "order_items" }, () => {
         qc.invalidateQueries({ queryKey: ["admin-orders"] });
       })
-      .subscribe();
+      .on("postgres_changes", { event: "*", schema: "public", table: "order_notifications" }, () => { void refetch(); })
+      .subscribe(status => { if (status === "SUBSCRIBED") void refetch(); });
     return () => { supabase.removeChannel(channel); };
-  }, [qc]);
+  }, [qc, refetch]);
 
   const setStatus = async (id: string, status: "new" | "confirmed" | "fulfilled" | "cancelled") => {
-    await supabase.from("orders").update({ status }).eq("id", id);
+    const { error } = await supabase.from("orders").update({ status }).eq("id", id).select("id").single();
+    if (error) toast({ title: "Status unchanged", description: error.message, variant: "destructive" });
+    void qc.invalidateQueries({ queryKey: ["products"] });
+    void qc.invalidateQueries({ queryKey: ["admin-products"] });
     qc.invalidateQueries({ queryKey: ["admin-orders"] });
   };
 
+  async function retryNotice(orderId: string) {
+    const { error } = await supabase.functions.invoke("send-order-notification", { body: { orderId } });
+    if (error) toast({ title: "Email not sent. Check notification settings.", variant: "destructive" });
+    void refetch();
+  }
+  if (isLoading) return <p>Loading orders…</p>;
+  if (isError) return <Button onClick={() => refetch()}>Orders unavailable. Retry</Button>;
   if (orders.length === 0) return <p className="text-muted-foreground">No orders yet.</p>;
 
   return (
@@ -137,9 +150,13 @@ function OrdersTab() {
               </ul>
             </div>
           </div>
+          {o.notification && <div className="mt-3 text-sm">
+            Admin email · {o.notification.state} · {o.notification.attempts} attempts {o.notification.detail}
+            {o.notification.state !== "accepted" && o.status !== "cancelled" && <Button className="ml-3" size="sm" variant="outline" onClick={() => retryNotice(o.id)}>Retry email</Button>}
+          </div>}
           <div className="mt-4 flex flex-wrap gap-2">
             {(["new", "confirmed", "fulfilled", "cancelled"] as const).map((s) => (
-              <Button key={s} size="sm" variant={o.status === s ? "default" : "outline"} onClick={() => setStatus(o.id, s)}>{s}</Button>
+              <Button key={s} size="sm" variant={o.status === s ? "default" : "outline"} disabled={o.status === s || ["cancelled","fulfilled"].includes(o.status)} onClick={() => setStatus(o.id, s)}>{s}</Button>
             ))}
           </div>
         </details>
@@ -152,7 +169,7 @@ function OrdersTab() {
 function InquiriesTab() {
   const qc = useQueryClient();
   const { data: inquiries = [] } = useQuery({
-    queryKey: ["admin-inquiries"],
+    queryKey: ["admin-inquiries"], gcTime: 0, refetchInterval: 20000,
     queryFn: async () => {
       const { data } = await supabase.from("wholesale_inquiries").select("*").order("created_at", { ascending: false });
       return data ?? [];
@@ -271,7 +288,16 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
     } as any).eq("id", p.id);
     if (error) { toast({ title: "Save failed", description: error.message, variant: "destructive" }); return; }
     for (const v of p.variants) {
-      await supabase.from("product_variants").update({ price_npr: v.price_npr, stock: v.stock }).eq("id", v.id);
+      const original = product.variants.find(row => row.id === v.id);
+      if (!original || (original.stock === v.stock && original.price_npr === v.price_npr)) continue;
+      const { error: conflict } = await supabase.from("product_variants")
+        .update({ price_npr: v.price_npr, stock: v.stock }).eq("id", v.id)
+        .eq("stock", original.stock).eq("price_npr", original.price_npr).select("id").single();
+      if (conflict) {
+        toast({ title: "Bag update failed. Review current stock and prices.", variant: "destructive" });
+        onChange();
+        return;
+      }
     }
     toast({ title: "Saved" });
     onChange();
@@ -421,7 +447,7 @@ function GalleryTab() {
 // ============ BRANDING ============
 function BrandingTab() {
   const qc = useQueryClient();
-  const { data: settings } = useQuery({ queryKey: ["admin-settings"], queryFn: fetchSettings });
+  const { data: settings } = useQuery({ queryKey: ["admin-settings"], queryFn: fetchAdminSettings });
   const [name, setName] = useState("");
   useEffect(() => { if (settings) setName(settings.brand_name); }, [settings]);
 
@@ -531,7 +557,7 @@ function CouponsTab() {
 // ============ SETTINGS ============
 function SettingsTab() {
   const qc = useQueryClient();
-  const { data } = useQuery({ queryKey: ["admin-settings"], queryFn: fetchSettings });
+  const { data } = useQuery({ queryKey: ["admin-settings"], queryFn: fetchAdminSettings });
   const [s, setS] = useState<Settings | null>(null);
   useEffect(() => { if (data) setS(data); }, [data]);
   if (!s) return null;

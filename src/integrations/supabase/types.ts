@@ -428,6 +428,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      store_settings: { Args: Record<never, never>; Returns: Json }
+      active_coupon: { Args: { p_code: string }; Returns: Json }
+      order_receipt: { Args: { p_id: string; p_key: string | null }; Returns: Json }
+      place_order: { Args: { p_key: string; p_order: Json }; Returns: string }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

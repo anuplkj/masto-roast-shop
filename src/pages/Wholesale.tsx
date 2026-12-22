@@ -34,12 +34,11 @@ export default function Wholesale() {
   const onSubmit = async (v: FormValues) => {
     setSubmitting(true);
     try {
-      const { data, error } = await supabase.from("wholesale_inquiries").insert({
+      const { error } = await supabase.from("wholesale_inquiries").insert({
         name: v.name, business: v.business, phone: v.phone,
         monthly_demand: v.monthly_demand, notes: v.notes || null,
-      }).select("id").single();
+      });
       if (error) throw error;
-      supabase.functions.invoke("send-wholesale-notification", { body: { inquiryId: data.id } }).catch(() => {});
       setSubmitted(true);
       reset();
       toast({ title: "Inquiry sent", description: "We'll be in touch within a day." });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, MessageCircle } from "lucide-react";
@@ -10,42 +10,44 @@ import { useSettings } from "@/hooks/useSettings";
 import { supabase } from "@/integrations/supabase/client";
 import { orderToWhatsappText, whatsappLink } from "@/lib/whatsapp";
 import OrderSuccessDialog from "@/components/OrderSuccessDialog";
-import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/hooks/useAuth";
+import type { Tables } from "@/integrations/supabase/types";
 
-const PENDING_CLEAR_KEY = "masto.pendingOrderClear";
+type Receipt = { order: Tables<"orders">; items: Tables<"order_items">[] };
 
 async function fetchOrder(id: string) {
-  // Public-facing confirmation reads minimum needed via order_items insert echo.
-  // Orders/order_items are admin-read only via RLS, so we read them through a public-safe edge function alternative:
-  // For simplicity, we just pull from local data passed to /order/:id route. If access is denied, show generic confirmation.
-  const { data: order } = await supabase.from("orders").select("*").eq("id", id).maybeSingle();
-  const { data: items } = await supabase.from("order_items").select("*").eq("order_id", id);
-  return { order, items: items ?? [] };
+  const key = sessionStorage.getItem("masto.receipt." + id);
+  const { data, error } = await supabase.rpc("order_receipt", { p_id: id, p_key: key });
+  if (error) throw error;
+  return data as unknown as Receipt | null;
 }
 
 export default function OrderConfirmation() {
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
-  const { data } = useQuery({ queryKey: ["order", id], queryFn: () => fetchOrder(id!), enabled: !!id });
+  const { user, loading } = useAuth();
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["order", id, user?.id ?? "guest"], queryFn: () => fetchOrder(id!), enabled: !!id && !loading, gcTime: 0, retry: 1 });
   const { data: settings } = useSettings();
 
   const order = data?.order;
   const items = data?.items ?? [];
 
-  const { clear } = useCart();
+
   const [successOpen, setSuccessOpen] = useState(false);
   useEffect(() => {
-    if (params.get("success") === "1") {
+    if (order && items.length && params.get("success") === "1") {
       setSuccessOpen(true);
       params.delete("success");
       setParams(params, { replace: true });
     }
-  }, [params, setParams]);
+  }, [params, setParams, order, items.length]);
 
-  const handleConfirm = useCallback(() => {
-    clear();
-    try { sessionStorage.removeItem(PENDING_CLEAR_KEY); } catch {}
-  }, [clear]);
+  if (loading || isLoading) return <main className="container py-16">Verifying your receipt…</main>;
+  if (!order || !items.length || isError) return <main className="container py-16">
+    <h1 className="font-serif text-3xl">Receipt unavailable</h1>
+    <p className="my-4">Open the original checkout tab or sign in to the account that placed the order. Check with the roastery before ordering again.</p>
+    <Button onClick={() => refetch()}>Retry</Button> <Link to="/account">My orders</Link>
+  </main>;
 
   return (
     <div className="min-h-screen bg-background">
@@ -53,9 +55,9 @@ export default function OrderConfirmation() {
       <section className="container max-w-2xl py-16">
         <div className="rounded-2xl border border-border/60 bg-card p-8 shadow-card">
           <CheckCircle2 className="h-12 w-12 text-accent" strokeWidth={1.5} />
-          <h1 className="mt-4 font-serif text-3xl text-espresso">Thank you — order received</h1>
+          <h1 className="mt-4 font-serif text-3xl text-espresso">{order.status === "cancelled" ? "Order cancelled" : "Thank you — order received"}</h1>
           <p className="mt-2 text-muted-foreground">
-            Order <span className="font-mono text-foreground">{(id ?? "").slice(0, 8).toUpperCase()}</span>. We'll be in touch shortly to confirm details and delivery.
+            Order <span className="font-mono text-foreground">{(id ?? "").slice(0, 8).toUpperCase()}</span> · {order.status}{!user && " · Guest receipt available in this tab for 24 hours."}
           </p>
 
           {order && items.length > 0 && (
@@ -82,7 +84,7 @@ export default function OrderConfirmation() {
                 <div><span className="text-muted-foreground">Method: </span>{order.delivery === "pickup" ? "Local pickup" : "Home delivery"} · {order.payment === "cod" ? "Cash on Delivery" : "Bank Transfer"}</div>
               </div>
 
-              {order.payment === "bank" && settings?.bank_details && (
+              {order.status !== "cancelled" && order.payment === "bank" && settings?.bank_details && (
                 <div className="mt-6 rounded-md bg-secondary p-4">
                   <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Bank transfer instructions</div>
                   <pre className="mt-2 whitespace-pre-wrap text-xs">{settings.bank_details}</pre>
@@ -91,7 +93,7 @@ export default function OrderConfirmation() {
               )}
 
               <div className="mt-8 flex flex-wrap gap-3">
-                {settings?.whatsapp_number && (
+                {order.status !== "cancelled" && settings?.whatsapp_number && (
                   <Button asChild className="bg-espresso text-cream hover:bg-espresso/90">
                     <a href={whatsappLink(orderToWhatsappText({
                       id: (id ?? "").slice(0, 8).toUpperCase(),
@@ -110,14 +112,10 @@ export default function OrderConfirmation() {
             </>
           )}
 
-          {!order && (
-            <div className="mt-8">
-              <Button asChild variant="outline"><Link to="/shop">Continue shopping</Link></Button>
-            </div>
-          )}
+
         </div>
       </section>
-      <OrderSuccessDialog open={successOpen} onOpenChange={setSuccessOpen} phone={order?.customer_phone} onConfirm={handleConfirm} />
+      <OrderSuccessDialog open={successOpen} onOpenChange={setSuccessOpen} phone={order?.customer_phone} onConfirm={() => setSuccessOpen(false)} />
       <Footer />
     </div>
   );
