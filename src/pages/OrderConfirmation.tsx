@@ -35,7 +35,7 @@ export default function OrderConfirmation() {
 
   const [successOpen, setSuccessOpen] = useState(false);
   useEffect(() => {
-    if (order && items.length && params.get("success") === "1") {
+    if (order && order.status !== "cancelled" && items.length && params.get("success") === "1") {
       setSuccessOpen(true);
       params.delete("success");
       setParams(params, { replace: true });
@@ -63,7 +63,7 @@ export default function OrderConfirmation() {
           {order && items.length > 0 && (
             <>
               <div className="mt-8 space-y-2 border-t border-border pt-6 text-sm">
-                {items.map((it: any) => (
+                {items.map((it ) => (
                   <div key={it.id} className="flex justify-between gap-2">
                     <span className="text-muted-foreground">{it.product_name} <span className="text-xs">({it.weight}) × {it.qty}</span></span>
                     <span>{formatNPR(it.unit_price * it.qty)}</span>
@@ -100,7 +100,7 @@ export default function OrderConfirmation() {
                       customer: { name: order.customer_name, phone: order.customer_phone, address: order.customer_address ?? "" },
                       delivery: order.delivery,
                       payment: order.payment,
-                      items: items.map((i: any) => ({ name: i.product_name, weight: i.weight, qty: i.qty, unitPrice: i.unit_price })),
+                      items: items.map((i ) => ({ name: i.product_name, weight: i.weight, qty: i.qty, unitPrice: i.unit_price })),
                       subtotal: order.subtotal, shipping: order.shipping, discount: order.discount, couponCode: order.coupon_code, total: order.total,
                     }), settings.whatsapp_number)} target="_blank" rel="noopener">
                       <MessageCircle className="mr-2 h-4 w-4" /> Send order via WhatsApp
