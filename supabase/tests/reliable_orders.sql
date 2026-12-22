@@ -19,7 +19,9 @@ begin
   raise exception 'Accepted wrong total';
  exception when raise_exception then if sqlerrm not like 'Total changed%' then raise; end if; end;
  a:=public.place_order(k,body);
+ if public.checkout_result(k) is distinct from a then raise exception 'Lost response'; end if;
  if public.place_order(k,body)<>a or public.order_receipt(a,gen_random_uuid()) is not null or (public.order_receipt(a,k)#>>'{order,total}')::int is distinct from 1190 then raise exception 'Guest receipt or retry'; end if;
+ perform set_config('test.key',k::text,true);
  perform set_config('test.guest',a::text,true);
 end $$;
 set local role authenticated;
@@ -43,6 +45,16 @@ begin
  if (select stock from public.product_variants where product_id=(current_setting('test.bag')::jsonb->>'product_id')::uuid and weight::text=current_setting('test.bag')::jsonb->>'weight')<>1 then raise exception 'Release mismatch'; end if;
 end $$;
 reset role;
+do $$
+declare a uuid:=current_setting('test.guest')::uuid; k uuid:=current_setting('test.key')::uuid;
+begin
+ if public.claim_order_email(a,gen_random_uuid(),null) is not null then raise exception 'Invalid email claim'; end if;
+ if public.claim_order_email(a,k,null) is distinct from 1 then raise exception 'First claim'; end if;
+ update public.order_notifications set state='failed' where order_id=a;
+ if public.claim_order_email(a,k,null) is not null then raise exception 'Unauthorized retry'; end if;
+ if public.claim_order_email(a,null,current_setting('test.admin')::uuid) is distinct from 2 then raise exception 'Admin retry'; end if;
+ if (select count(*) from public.orders)<>3 then raise exception 'Order recreated'; end if;
+end $$;
 select 'passed' as regression;
 
 rollback;

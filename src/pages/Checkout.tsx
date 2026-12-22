@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -112,11 +112,35 @@ export default function Checkout() {
     setAppliedCode(c.code);
   };
 
+  const pending = "masto.checkout." + (user?.id ?? "guest");
+  const [recovery, setRecovery] = useState<"checking" | "ready" | "error">("checking");
+  useEffect(() => {
+    if (checkingUser || busy.current) return;
+    let active = true;
+    async function recover() {
+      const key = sessionStorage.getItem(pending);
+      if (!key) { setRecovery("ready"); return; }
+      const { data: id, error } = await supabase.rpc("checkout_result", { p_key: key });
+      if (!active) return;
+      if (error) { setRecovery("error"); return; }
+      if (!id) { setRecovery("ready"); return; }
+      if (!user) sessionStorage.setItem("masto.receipt." + id, key);
+      const saved = sessionStorage.getItem(pending + ".lines");
+      if (saved) purchased(JSON.parse(saved));
+      sessionStorage.removeItem(pending);
+      sessionStorage.removeItem(pending + ".lines");
+      void supabase.functions.invoke("send-order-notification", { body: { orderId: id, key } }).catch(() => undefined);
+      navigate("/order/" + id, { replace: true });
+    }
+    void recover().catch(() => { if (active) setRecovery("error"); });
+    return () => { active = false; };
+  }, [checkingUser, pending, purchased, navigate, user]);
+
   const onSubmit = async (v: FormValues) => {
     if (busy.current || loading || checkingUser || failed || invalid || !items.length || !settings) return;
     busy.current = true;
     setSubmitting(true);
-    const pending = "masto.checkout." + (user?.id ?? "guest");
+
     try {
       const body = {
         ...v, coupon: appliedCode ?? null, total,
@@ -127,6 +151,7 @@ export default function Checkout() {
       };
       const key = sessionStorage.getItem(pending) ?? crypto.randomUUID();
       sessionStorage.setItem(pending,key);
+      sessionStorage.setItem(pending + ".lines",JSON.stringify(items));
       const { data: id, error } = await supabase.rpc("place_order", { p_key: key, p_order: body });
       if (error || !id) {
         if (error?.code === "P0001" && !error.message.includes("Checkout changed")) sessionStorage.removeItem(pending);
@@ -135,6 +160,7 @@ export default function Checkout() {
       if (!user) sessionStorage.setItem("masto.receipt." + id, key);
       purchased(items);
       sessionStorage.removeItem(pending);
+      sessionStorage.removeItem(pending + ".lines");
       void qc.invalidateQueries({ queryKey: ["products"] });
       void qc.invalidateQueries({ queryKey: ["my-orders"] });
       void supabase.functions.invoke("send-order-notification", { body: { orderId: id, key } }).catch(() => undefined);
@@ -143,12 +169,14 @@ export default function Checkout() {
       const reason = e && typeof e === "object" && "message" in e ? String(e.message) : "Check your connection and retry.";
       toast({ title: "Unable to confirm order", description: reason, variant: "destructive" });
       void qc.invalidateQueries({ queryKey: ["products"] });
+      if (sessionStorage.getItem(pending)) setRecovery("error");
       busy.current = false;
       setSubmitting(false);
     }
   };
 
-  if (!submitting && (loading || checkingUser || (!settings && !settingsFailed))) return <main className="container py-16">Checking your cart…</main>;
+  if (!submitting && recovery === "error") return <main className="container py-16"><p>Order status unknown. Check before submitting again. This tab needs session storage.</p><Button onClick={() => location.reload()}>Check order status</Button></main>;
+  if (!submitting && (recovery === "checking" || loading || checkingUser || (!settings && !settingsFailed))) return <main className="container py-16">Checking your cart…</main>;
   if (!submitting && (failed || invalid || !items.length || settingsFailed)) return (
     <main className="container py-16"><p role="alert">{failed || settingsFailed ? "Could not verify stock or shipping." : "Please review your cart before checkout."}</p>
       <Button onClick={() => navigate("/cart")} className="mt-4">Review cart</Button></main>
@@ -262,12 +290,13 @@ function Field({ label, error, children }: { label: string; error?: string; chil
   );
 }
 
-const Radio = ({ label, sub, value, ...rest }: any) => (
+const Radio = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement> & { label: string; sub: string }>(({ label, sub, value, ...rest }, ref) => (
   <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-background p-4 has-[:checked]:border-espresso has-[:checked]:bg-secondary/40">
-    <input type="radio" value={value} {...rest} className="mt-1 accent-espresso" />
+    <input ref={ref} type="radio" value={value} {...rest} className="mt-1 accent-espresso" />
     <div>
       <div className="text-sm font-medium">{label}</div>
       <div className="text-xs text-muted-foreground">{sub}</div>
     </div>
   </label>
-);
+));
+Radio.displayName = "Radio";

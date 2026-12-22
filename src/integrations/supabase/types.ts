@@ -431,6 +431,7 @@ export type Database = {
       store_settings: { Args: Record<never, never>; Returns: Json }
       active_coupon: { Args: { p_code: string }; Returns: Json }
       order_receipt: { Args: { p_id: string; p_key: string | null }; Returns: Json }
+      checkout_result: { Args: { p_key: string }; Returns: string | null }
       place_order: { Args: { p_key: string; p_order: Json }; Returns: string }
       has_role: {
         Args: {
