@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { MessageCircle } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import SEO from "@/components/SEO";
@@ -15,27 +15,29 @@ import { useCart } from "@/context/CartContext";
 import { useSettings } from "@/hooks/useSettings";
 import { fetchActiveCoupon, formatNPR } from "@/lib/api";
 import { supabase } from "@/integrations/supabase/client";
-import { orderToWhatsappText, whatsappLink } from "@/lib/whatsapp";
 import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 
 const schema = z.object({
   name: z.string().trim().min(2, "Required").max(80),
   phone: z.string().trim().min(7, "Enter a valid phone").max(20),
-  address: z.string().trim().min(5, "Required").max(300),
+  address: z.string().trim().max(300),
   delivery: z.enum(["delivery", "pickup"]),
   payment: z.enum(["cod", "bank"]),
   coupon: z.string().trim().max(40).optional(),
   notes: z.string().trim().max(500).optional(),
-});
+}).refine(v => v.delivery === "pickup" || v.address.length >= 5, { path: ["address"], message: "Enter your delivery address" });
 type FormValues = z.infer<typeof schema>;
 
 export default function Checkout() {
-  const { items, subtotal, productsById } = useCart();
-  const { data: settings } = useSettings();
-  const { user } = useAuth();
+  const { items, subtotal, productsById, invalid, failed, loading, purchased } = useCart();
+  const { data: settings, isError: settingsFailed } = useSettings();
+  const { user, loading: checkingUser } = useAuth();
+  const qc = useQueryClient();
+  const busy = useRef(false);
   const navigate = useNavigate();
-  const [discount, setDiscount] = useState(0);
+  const [coupon, setCoupon] = useState<Awaited<ReturnType<typeof fetchActiveCoupon>>>(null);
+  const discount = !coupon ? 0 : coupon.type === "percent" ? Math.round(subtotal * coupon.value / 100) : Math.min(subtotal, coupon.value);
   const [appliedCode, setAppliedCode] = useState<string | undefined>();
   const [couponMsg, setCouponMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -95,92 +97,90 @@ export default function Checkout() {
   const applyCoupon = async () => {
     setCouponMsg(null);
     if (!couponCode?.trim()) {
-      setDiscount(0);
+      setCoupon(null);
       setAppliedCode(undefined);
       return;
     }
-    const c = await fetchActiveCoupon(couponCode);
+    const c = await fetchActiveCoupon(couponCode).catch(() => null);
     if (!c) {
-      setDiscount(0);
+      setCoupon(null);
       setAppliedCode(undefined);
       setCouponMsg("That coupon isn't valid.");
       return;
     }
-    const d = c.type === "percent" ? Math.round((subtotal * c.value) / 100) : Math.min(c.value, subtotal);
-    setDiscount(d);
+    setCoupon(c);
     setAppliedCode(c.code);
   };
 
-  const onSubmit = async (v: FormValues) => {
-    if (items.length === 0) {
-      toast({ title: "Your cart is empty" });
-      return;
+  const pending = "masto.checkout." + (user?.id ?? "guest");
+  const [recovery, setRecovery] = useState<"checking" | "ready" | "error">("checking");
+  useEffect(() => {
+    if (checkingUser || busy.current) return;
+    let active = true;
+    async function recover() {
+      const key = sessionStorage.getItem(pending);
+      if (!key) { setRecovery("ready"); return; }
+      const { data: id, error } = await supabase.rpc("checkout_result", { p_key: key });
+      if (!active) return;
+      if (error) { setRecovery("error"); return; }
+      if (!id) { setRecovery("ready"); return; }
+      if (!user) sessionStorage.setItem("masto.receipt." + id, key);
+      const saved = sessionStorage.getItem(pending + ".lines");
+      if (saved) purchased(JSON.parse(saved));
+      sessionStorage.removeItem(pending);
+      sessionStorage.removeItem(pending + ".lines");
+      void supabase.functions.invoke("send-order-notification", { body: { orderId: id, key } }).catch(() => undefined);
+      navigate("/order/" + id, { replace: true });
     }
+    void recover().catch(() => { if (active) setRecovery("error"); });
+    return () => { active = false; };
+  }, [checkingUser, pending, purchased, navigate, user]);
+
+  const onSubmit = async (v: FormValues) => {
+    if (busy.current || loading || checkingUser || failed || invalid || !items.length || !settings) return;
+    busy.current = true;
     setSubmitting(true);
+
     try {
-      const orderItems = items.map((it) => {
-        const p = productsById.get(it.productId);
-        const variant = p?.variants.find((x) => x.weight === it.weight);
-        return {
-          product_id: it.productId,
-          product_name: p?.name ?? "Unknown",
-          weight: it.weight,
-          qty: it.qty,
-          unit_price: variant?.price_npr ?? 0,
-        };
-      });
-
-      const { data: orderRow, error: orderErr } = await supabase
-        .from("orders")
-        .insert({
-          user_id: user?.id ?? null,
-          customer_name: v.name,
-          customer_phone: v.phone,
-          customer_address: v.address,
-          delivery: v.delivery,
-          payment: v.payment,
-          notes: v.notes || null,
-          subtotal,
-          shipping,
-          discount,
-          coupon_code: appliedCode ?? null,
-          total,
-        })
-        .select("id")
-        .single();
-      if (orderErr) throw orderErr;
-      const orderId = orderRow.id;
-
-      const { error: itemsErr } = await supabase.from("order_items").insert(
-        orderItems.map((i) => ({ ...i, order_id: orderId }))
-      );
-      if (itemsErr) throw itemsErr;
-
-      // Fire-and-forget email notification
-      supabase.functions.invoke("send-order-notification", { body: { orderId } }).catch(() => {});
-
-      // Open WhatsApp with summary
-      if (settings?.whatsapp_number) {
-        const text = orderToWhatsappText({
-          id: orderId.slice(0, 8).toUpperCase(),
-          customer: { name: v.name, phone: v.phone, address: v.address },
-          delivery: v.delivery,
-          payment: v.payment,
-          items: orderItems.map((i) => ({ name: i.product_name, weight: i.weight, qty: i.qty, unitPrice: i.unit_price })),
-          subtotal, shipping, discount, couponCode: appliedCode, total,
-        });
-        window.open(whatsappLink(text, settings.whatsapp_number), "_blank", "noopener");
+      const body = {
+        ...v, coupon: appliedCode ?? null, total,
+        items: items.map(it => ({
+          product_id: it.productId, weight: it.weight, qty: it.qty,
+          unit_price: productsById.get(it.productId)!.variants.find(x => x.weight === it.weight)!.price_npr,
+        })),
+      };
+      const key = sessionStorage.getItem(pending) ?? crypto.randomUUID();
+      sessionStorage.setItem(pending,key);
+      sessionStorage.setItem(pending + ".lines",JSON.stringify(items));
+      const { data: id, error } = await supabase.rpc("place_order", { p_key: key, p_order: body });
+      if (error || !id) {
+        if (error?.code === "P0001" && !error.message.includes("Checkout changed")) sessionStorage.removeItem(pending);
+        throw error ?? new Error("No order reference returned");
       }
-
-      try { sessionStorage.setItem("masto.pendingOrderClear", orderId); } catch {}
-      navigate(`/order/${orderId}?success=1`);
-    } catch (e: any) {
-      console.error(e);
-      toast({ title: "Could not place order", description: e?.message ?? "Please try again", variant: "destructive" });
-    } finally {
+      if (!user) sessionStorage.setItem("masto.receipt." + id, key);
+      purchased(items);
+      sessionStorage.removeItem(pending);
+      sessionStorage.removeItem(pending + ".lines");
+      void qc.invalidateQueries({ queryKey: ["products"] });
+      void qc.invalidateQueries({ queryKey: ["my-orders"] });
+      void supabase.functions.invoke("send-order-notification", { body: { orderId: id, key } }).catch(() => undefined);
+      navigate("/order/" + id + "?success=1", { replace: true });
+    } catch (e) {
+      const reason = e && typeof e === "object" && "message" in e ? String(e.message) : "Check your connection and retry.";
+      toast({ title: "Unable to confirm order", description: reason, variant: "destructive" });
+      void qc.invalidateQueries({ queryKey: ["products"] });
+      if (sessionStorage.getItem(pending)) setRecovery("error");
+      busy.current = false;
       setSubmitting(false);
     }
   };
+
+  if (!submitting && recovery === "error") return <main className="container py-16"><p>Order status unknown. Check before submitting again. This tab needs session storage.</p><Button onClick={() => location.reload()}>Check order status</Button></main>;
+  if (!submitting && (recovery === "checking" || loading || checkingUser || (!settings && !settingsFailed))) return <main className="container py-16">Checking your cart…</main>;
+  if (!submitting && (failed || invalid || !items.length || settingsFailed)) return (
+    <main className="container py-16"><p role="alert">{failed || settingsFailed ? "Could not verify stock or shipping." : "Please review your cart before checkout."}</p>
+      <Button onClick={() => navigate("/cart")} className="mt-4">Review cart</Button></main>
+  );
 
   return (
     <div className="min-h-screen bg-background">
@@ -200,7 +200,7 @@ export default function Checkout() {
                   <Input type="tel" {...register("phone")} />
                 </Field>
               </div>
-              <Field label="Address" error={errors.address?.message}>
+              <Field label={delivery === "pickup" ? "Address (optional)" : "Address"} error={errors.address?.message}>
                 <Textarea rows={3} {...register("address")} placeholder="Street, area, city" />
               </Field>
             </Card>
@@ -259,10 +259,10 @@ export default function Checkout() {
               <div className="flex justify-between"><dt className="text-muted-foreground">Shipping</dt><dd>{shipping === 0 ? "Free" : formatNPR(shipping)}</dd></div>
               <div className="flex justify-between border-t border-border pt-2 text-base font-medium"><dt>Total</dt><dd>{formatNPR(total)}</dd></div>
             </dl>
-            <Button type="submit" size="lg" className="mt-6 w-full bg-espresso text-cream hover:bg-espresso/90" disabled={submitting || items.length === 0}>
-              <MessageCircle className="mr-2 h-4 w-4" /> {submitting ? "Placing…" : "Place order"}
+            <Button type="submit" size="lg" className="mt-6 w-full bg-espresso text-cream hover:bg-espresso/90" disabled={submitting || invalid || loading || !!(appliedCode && couponCode?.trim().toUpperCase() !== appliedCode)}>
+              {submitting ? "Placing…" : "Place order"}
             </Button>
-            <p className="mt-3 text-center text-xs text-muted-foreground">We'll open WhatsApp to confirm your order.</p>
+            <p className="mt-3 text-center text-xs text-muted-foreground">{appliedCode && couponCode?.trim().toUpperCase() !== appliedCode ? "Press Apply to update or clear your coupon." : "Your receipt will appear here. WhatsApp is optional."}</p>
           </aside>
         </form>
       </section>
@@ -290,12 +290,13 @@ function Field({ label, error, children }: { label: string; error?: string; chil
   );
 }
 
-const Radio = ({ label, sub, value, ...rest }: any) => (
+const Radio = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement> & { label: string; sub: string }>(({ label, sub, value, ...rest }, ref) => (
   <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-background p-4 has-[:checked]:border-espresso has-[:checked]:bg-secondary/40">
-    <input type="radio" value={value} {...rest} className="mt-1 accent-espresso" />
+    <input ref={ref} type="radio" value={value} {...rest} className="mt-1 accent-espresso" />
     <div>
       <div className="text-sm font-medium">{label}</div>
       <div className="text-xs text-muted-foreground">{sub}</div>
     </div>
   </label>
-);
+));
+Radio.displayName = "Radio";

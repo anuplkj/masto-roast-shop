@@ -1,3 +1,4 @@
+import { cartIssue } from "@/lib/cart-check";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchProducts, type Product, type Weight } from "@/lib/api";
@@ -21,6 +22,9 @@ interface CartContextValue {
   subtotal: number;
   productsById: Map<string, Product>;
   loading: boolean;
+  invalid: boolean;
+  failed: boolean;
+  purchased: (lines: CartItem[]) => void;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -28,7 +32,10 @@ const CartContext = createContext<CartContextValue | null>(null);
 function readStored(): CartItem[] {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? JSON.parse(raw) : [];
+    const rows = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(rows)) return [];
+    return rows.filter(i => typeof i?.productId === "string" && typeof i.weight === "string" && Number.isSafeInteger(i.qty) && i.qty > 0)
+      .map(i => ({ ...i, slug: typeof i.slug === "string" ? i.slug : "" }));
   } catch {
     return [];
   }
@@ -38,10 +45,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(() => readStored());
 
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(items));
+    try { localStorage.setItem(KEY, JSON.stringify(items)); } catch { /* Storage unavailable */ }
   }, [items]);
 
-  const { data: products = [], isLoading } = useQuery({
+  const { data: products = [], isLoading, isError } = useQuery({
     queryKey: ["products"],
     queryFn: fetchProducts,
     staleTime: 30_000,
@@ -77,6 +84,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(() => setItems([]), []);
 
+  const purchased = useCallback((lines: CartItem[]) => {
+    setItems(prev => prev.map(it => {
+      const line = lines.find(l => l.productId === it.productId && l.weight === it.weight);
+      return line ? { ...it, qty: it.qty - line.qty } : it;
+    }).filter(it => it.qty > 0));
+  }, []);
+  const invalid = items.some(it => cartIssue(it, productsById.get(it.productId)));
   const { count, subtotal } = useMemo(() => {
     let c = 0;
     let s = 0;
@@ -87,7 +101,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         continue;
       }
       const v = p.variants.find((x) => x.weight === it.weight);
-      if (!v) continue;
+      if (!v) { c += it.qty; continue; }
       c += it.qty;
       s += v.price_npr * it.qty;
     }
@@ -95,7 +109,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [items, productsById]);
 
   return (
-    <CartContext.Provider value={{ items, add, update, remove, clear, count, subtotal, productsById, loading: isLoading }}>
+    <CartContext.Provider value={{ items, add, update, remove, clear, count, subtotal, productsById, invalid, purchased, failed: isError, loading: isLoading }}>
       {children}
     </CartContext.Provider>
   );

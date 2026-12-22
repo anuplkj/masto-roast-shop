@@ -18,9 +18,9 @@ export default function Account() {
     if (!loading && !user) navigate("/login?redirect=/account");
   }, [user, loading, navigate]);
 
-  const { data: orders = [], isLoading } = useQuery({
+  const { data: orders = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["my-orders", user?.id],
-    enabled: !!user,
+    enabled: !!user, gcTime: 0, refetchInterval: 30000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
@@ -53,7 +53,8 @@ export default function Account() {
 
         <div className="mt-8 space-y-3">
           {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-          {!isLoading && orders.length === 0 && (
+          {isError && <button onClick={() => refetch()}>Order history unavailable. Retry</button>}
+          {!isLoading && !isError && orders.length === 0 && (
             <div className="rounded-xl border border-border/60 bg-card p-8 text-center">
               <p className="text-muted-foreground">You haven't placed any orders yet.</p>
               <Button asChild className="mt-4 bg-espresso text-cream hover:bg-espresso/90">

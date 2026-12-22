@@ -110,6 +110,12 @@ export function startingPrice(p: Product): number {
 
 // Settings
 export async function fetchSettings(): Promise<Settings> {
+  const { data, error } = await supabase.rpc("store_settings", {});
+  if (error || !data) throw error ?? new Error("Store settings unavailable");
+  return data as unknown as Settings;
+}
+
+export async function fetchAdminSettings(): Promise<Settings> {
   const { data, error } = await supabase.from("settings").select("*").eq("id", 1).maybeSingle();
   if (error) throw error;
   return (data ?? {
@@ -141,16 +147,11 @@ export async function fetchGallery(): Promise<GalleryImage[]> {
   return data as GalleryImage[];
 }
 
-// Coupons (public read for validation)
+// Validate one code without publishing all active coupons.
 export async function fetchActiveCoupon(code: string): Promise<Coupon | null> {
-  const { data, error } = await supabase
-    .from("coupons")
-    .select("*")
-    .ilike("code", code.trim())
-    .eq("active", true)
-    .maybeSingle();
+  const { data, error } = await supabase.rpc("active_coupon", { p_code: code.trim() });
   if (error) throw error;
-  return data as Coupon | null;
+  return data as unknown as Coupon | null;
 }
 
 // Testimonials
