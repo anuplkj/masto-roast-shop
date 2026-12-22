@@ -10,7 +10,7 @@ export default function Footer() {
         <div>
           <div className="font-serif text-xl text-espresso">{s?.brand_name ?? "Masto Artisan Roastery"}</div>
           <p className="mt-2 max-w-xs text-sm text-muted-foreground">
-            Small-batch specialty coffee, roasted to order in Nepal.
+            मष्टो · Specialty coffee roasted in Hattiban, Lalitpur.
           </p>
           <div className="mt-5">
             <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Follow us</div>

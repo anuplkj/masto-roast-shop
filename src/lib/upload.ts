@@ -36,6 +36,9 @@ export async function uploadImage(
   file: File,
   pathPrefix = ""
 ): Promise<string> {
+  if(!["image/png","image/jpeg","image/webp"].includes(file.type)) throw new Error("Choose a JPEG, PNG or WebP photo.");
+  const limit=bucket==="branding" && pathPrefix==="logo"?2:8;
+  if(file.size>limit*1024*1024) throw new Error("Maximum image size is "+limit+" MB.");
   // Preserve transparency for branding assets (logos)
   const preserveTransparency = bucket === "branding" && file.type === "image/png";
   const blob = await resizeImage(file, preserveTransparency);
@@ -60,6 +63,7 @@ export function pathFromPublicUrl(url: string, bucket: string): string | null {
 }
 
 export async function deleteImage(bucket: "product-images" | "gallery" | "branding", url: string) {
+  if(!url.startsWith(import.meta.env.VITE_SUPABASE_URL+"/storage/v1/object/public/")) return;
   const path = pathFromPublicUrl(url, bucket);
   if (!path) return;
   await supabase.storage.from(bucket).remove([path]);

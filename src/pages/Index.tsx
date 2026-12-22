@@ -1,3 +1,4 @@
+import RoasteryHero from "@/components/RoasteryHero";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Coffee, Flame, Leaf, Phone, MessageCircle, MapPin, Mail, ArrowRight, Quote, Sprout, Mountain } from "lucide-react";
@@ -26,7 +27,7 @@ export default function Index() {
     "@context": "https://schema.org",
     "@type": ["Organization", "LocalBusiness"],
     name: settings?.brand_name ?? "Masto Artisan Roastery",
-    description: "Artisan specialty coffee roastery in Nepal. Small-batch, single-origin Himalayan beans roasted in Kathmandu.",
+    description: "Artisan specialty coffee roastery in Nepal. Small batches roasted in Hattiban, Lalitpur.",
     url: typeof window !== "undefined" ? window.location.origin : "",
     logo: settings?.logo_url ?? undefined,
     email: settings?.contact_email,
@@ -41,49 +42,20 @@ export default function Index() {
     <div className="min-h-screen bg-background">
       <SEO
         title="Artisan Coffee Roastery in Nepal — Specialty Himalayan Coffee"
-        description="Small-batch specialty coffee from Nepal's highlands. Ethically sourced single-origin beans, roasted in Kathmandu. Roasted with tradition, crafted for taste."
+        description="Specialty coffee roasted in Hattiban, Lalitpur. Compare single origins and blends for home, cafés and hotels."
         canonical="/"
         jsonLd={orgJsonLd}
       />
       <Header />
 
-      {/* Hero */}
-      <section className="relative overflow-hidden bg-gradient-hero text-cream">
-        <div className="absolute inset-0 opacity-[0.07] [background-image:radial-gradient(white_1px,transparent_1px)] [background-size:18px_18px]" />
-        <div className="container relative grid gap-10 py-20 md:grid-cols-2 md:items-center md:py-28">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-cream/20 bg-cream/5 px-3 py-1 text-xs uppercase tracking-[0.2em] text-cream/80">
-              <span className="h-1.5 w-1.5 rounded-full bg-terracotta" /> Roasted in Nepal
-            </div>
-            <h1 className="mt-6 font-serif text-5xl leading-[1.05] text-cream md:text-6xl lg:text-7xl">
-              Artisan Coffee Roastery in Nepal
-            </h1>
-            <p className="mt-4 text-base uppercase tracking-[0.18em] text-cream/70">
-              Specialty Himalayan Coffee · Roasted with Tradition, Crafted for Taste
-            </p>
-            <p className="mt-5 max-w-md text-lg text-cream/75">
-              Small-batch single-origin coffee from the highlands of Nepal — ethically sourced and freshly roasted in Kathmandu.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild size="lg" className="bg-cream text-espresso hover:bg-cream/90">
-                <Link to="/shop">Experience the Roast <ArrowRight className="ml-2 h-4 w-4" /></Link>
-              </Button>
-              <Button asChild size="lg" variant="outline" className="border-cream/30 bg-transparent text-cream hover:bg-cream/10 hover:text-cream">
-                <Link to="/story">Our story</Link>
-              </Button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Featured products */}
-      <section className="container py-20">
+      <RoasteryHero settings={settings} />
+      <section className="container py-12 md:py-16">
         <div className="flex items-end justify-between gap-4">
           <div>
             <div className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Featured</div>
-            <h2 className="mt-2 font-serif text-4xl text-espresso">This week's roast</h2>
+            <h2 className="mt-2 font-serif text-4xl text-espresso">Featured coffees</h2>
           </div>
-          <Link to="/shop" className="hidden text-sm font-medium text-foreground/75 hover:text-accent md:inline">
+          <Link to="/shop" className="text-sm font-medium text-foreground/75 hover:text-accent">
             View all coffee →
           </Link>
         </div>
@@ -97,9 +69,9 @@ export default function Index() {
         <div className="container grid gap-12 md:grid-cols-2 md:items-center">
           <div>
             <div className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Our story</div>
-            <h2 className="mt-2 font-serif text-4xl text-espresso">Roasted slowly, the old way</h2>
+            <h2 className="mt-2 font-serif text-4xl text-espresso">Inside our roastery</h2>
             <p className="mt-5 text-foreground/75">
-              We're a tiny roastery in Kathmandu Valley, working directly with farmers in the hills of Ilam, Gulmi and Sindhuli. Every batch is roasted in small drums, cupped the same week it's roasted, and shipped within days.
+              We roast in small batches in Hattiban. For a café, we look for an espresso that stays balanced with milk. For a pour-over, we look for the flavours that make each lot distinct.
             </p>
             <Button asChild variant="outline" className="mt-6">
               <Link to="/story">Read our story <ArrowRight className="ml-2 h-4 w-4" /></Link>
@@ -124,9 +96,9 @@ export default function Index() {
         </div>
         <div className="grid gap-6 md:grid-cols-3">
           {[
-            { icon: Sprout, title: "Ethical Direct Sourcing", body: "We buy beans straight from Nepali farmers in Ilam, Gulmi, Kaski and Sindhuli — premium prices, traceable lots, lasting partnerships." },
-            { icon: Flame, title: "Small-Batch Artisan Roasting", body: "Every roast is hand-monitored on a small drum roaster, profiled by sense, and cupped before it leaves the door." },
-            { icon: Mountain, title: "Freshly Roasted in Kathmandu", body: "Roasted to order in our Kathmandu Valley roastery and shipped within 48 hours so the cup is always alive." },
+            { icon: Sprout, title: "Know your coffee", body: "Compare origin, process and roast level before choosing a bag." },
+            { icon: Flame, title: "Choose your grind", body: "Order whole beans or select a grind for espresso, moka pot, pour-over or French press." },
+            { icon: Mountain, title: "Visit Hattiban", body: "Choose local pickup and arrange a time to collect your coffee in Lalitpur." },
           ].map(({ icon: Icon, title, body }) => (
             <div key={title} className="rounded-xl border border-border/60 bg-card p-7 shadow-card">
               <Icon className="h-8 w-8 text-accent" strokeWidth={1.5} />
@@ -180,7 +152,7 @@ export default function Index() {
             <div className="text-xs font-semibold uppercase tracking-[0.2em] text-terracotta">Wholesale</div>
             <h2 className="mt-2 font-serif text-4xl">For cafés & restaurants</h2>
             <p className="mt-5 text-cream/75">
-              Looking for a reliable roaster for your shop? We supply specialty coffee to cafés across Nepal — bespoke blends, training, and steady weekly delivery.
+              Looking for a reliable roaster for your shop? We supply specialty coffee to cafés across Nepal — ask us about espresso blends, sample bags and recurring orders.
             </p>
           </div>
           <div className="flex flex-wrap gap-3 md:justify-end">

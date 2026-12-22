@@ -7,7 +7,7 @@ export interface WhatsAppOrderInput {
   customer: { name: string; phone: string; address: string };
   delivery: "delivery" | "pickup";
   payment: "cod" | "bank";
-  items: { name: string; weight: string; qty: number; unitPrice: number }[];
+  items: { name: string; weight: string; grind?: string; qty: number; unitPrice: number }[];
   subtotal: number;
   shipping: number;
   discount: number;
@@ -27,7 +27,7 @@ export function orderToWhatsappText(order: WhatsAppOrderInput): string {
   lines.push("");
   lines.push(`*Items*`);
   for (const it of order.items) {
-    lines.push(`• ${it.name} (${it.weight}) × ${it.qty} — Rs. ${(it.unitPrice * it.qty).toLocaleString("en-IN")}`);
+    lines.push(`• ${it.name} (${it.weight} · ${it.grind ?? "Whole beans"}) × ${it.qty} — Rs. ${(it.unitPrice * it.qty).toLocaleString("en-IN")}`);
   }
   lines.push("");
   lines.push(`Subtotal: Rs. ${order.subtotal.toLocaleString("en-IN")}`);
