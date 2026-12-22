@@ -7,6 +7,19 @@ import { Label } from "@/components/ui/label";
 
 type Mode = "signin" | "request" | "sent" | "reset";
 
+// Supabase may finish the redirect before React mounts the login form.
+let pendingRecoveryEmail = "";
+if (window.location.pathname === "/admin/login") {
+  const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") {
+      pendingRecoveryEmail = session?.user.email ?? "";
+      subscription.unsubscribe();
+    } else if (event === "SIGNED_OUT") {
+      pendingRecoveryEmail = "";
+    }
+  });
+}
+
 export default function AdminLogin() {
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>("signin");
@@ -31,6 +44,10 @@ export default function AdminLogin() {
         show("reset");
       }
     });
+    if (pendingRecoveryEmail) {
+      setAccount(pendingRecoveryEmail);
+      show("reset");
+    }
     const fragment = new URLSearchParams(window.location.hash.slice(1));
     if (fragment.has("error") || new URLSearchParams(window.location.search).has("error")) {
       show("request", "That link is invalid or expired. Request a new email.");
@@ -61,6 +78,7 @@ export default function AdminLogin() {
         }
         const { error } = await supabase.auth.updateUser({ password });
         if (error) throw error;
+        pendingRecoveryEmail = "";
         navigate("/admin", { replace: true });
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: address, password });
