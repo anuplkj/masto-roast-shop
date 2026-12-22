@@ -8,6 +8,12 @@ update public.settings set free_shipping_threshold=3000,shipping_flat_rate=200 w
 select set_config('test.bag',(select jsonb_build_object('product_id',product_id,'weight',weight,'qty',1,'unit_price',1100)::text from public.product_variants v join public.products p on v.product_id=p.id where p.active order by v.product_id,v.weight limit 1),true);
 update public.product_variants set stock=3,price_npr=1100 where product_id=(current_setting('test.bag')::jsonb->>'product_id')::uuid and weight::text=current_setting('test.bag')::jsonb->>'weight';
 select set_config('test.payload',jsonb_build_object('items',jsonb_build_array(current_setting('test.bag')::jsonb),'name','TEST ONLY','phone','0000000000','address','Test only','delivery','delivery','payment','cod','coupon','TESTPHASE1','total',1190)::text,true);
+create function pg_temp.reject_test_line() returns trigger language plpgsql as $$
+begin
+ if current_setting('test.reject',true)='yes' then raise exception 'Synthetic item failure'; end if;
+ return new;
+end $$;
+create trigger test_fail_item before insert on public.order_items for each row execute function pg_temp.reject_test_line();
 set local role anon;
 do $$
 declare body jsonb:=current_setting('test.payload')::jsonb; k uuid:=gen_random_uuid(); a uuid;
@@ -18,6 +24,13 @@ begin
   perform public.place_order(gen_random_uuid(),body||jsonb_build_object('total',0));
   raise exception 'Accepted wrong total';
  exception when raise_exception then if sqlerrm not like 'Total changed%' then raise; end if; end;
+ perform set_config('test.reject','yes',true);
+ begin
+  perform public.place_order(k,body);
+  raise exception 'Line failure was ignored';
+ exception when raise_exception then if sqlerrm <> 'Synthetic item failure' then raise; end if; end;
+ if public.checkout_result(k) is not null then raise exception 'Orphan checkout'; end if;
+ perform set_config('test.reject','no',true);
  a:=public.place_order(k,body);
  if public.checkout_result(k) is distinct from a then raise exception 'Lost response'; end if;
  if public.place_order(k,body)<>a or public.order_receipt(a,gen_random_uuid()) is not null or (public.order_receipt(a,k)#>>'{order,total}')::int is distinct from 1190 then raise exception 'Guest receipt or retry'; end if;
