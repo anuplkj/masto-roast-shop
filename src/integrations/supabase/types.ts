@@ -485,6 +485,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      operations_review: { Args: Record<never, never>; Returns: Json }
+      import_ops_snapshot: { Args: { snapshot: Json }; Returns: boolean }
       admin_queue: { Args: { search_term: string; status_filter: string; day_filter: string; page_number: number }; Returns: Json }
       save_catalogue: { Args: { p_product: Json; p_before?: Json }; Returns: string }
       store_settings: { Args: Record<never, never>; Returns: Json }
