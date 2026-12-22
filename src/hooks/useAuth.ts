@@ -5,40 +5,45 @@ import { supabase } from "@/integrations/supabase/client";
 export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [initialized, setInitialized] = useState(false);
+  const [role, setRole] = useState<{ userId: string; admin: boolean } | null>(null);
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
-      setSession(s);
-      setUser(s?.user ?? null);
-      if (s?.user) {
-        // defer to avoid deadlock
-        setTimeout(() => checkAdmin(s.user.id), 0);
-      } else {
-        setIsAdmin(false);
-      }
+    // Supabase sends INITIAL_SESSION as well as later sign-in and sign-out events.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_, next) => {
+      setSession(next);
+      setUser(next?.user ?? null);
+      setInitialized(true);
     });
-
-    supabase.auth.getSession().then(({ data: { session: s } }) => {
-      setSession(s);
-      setUser(s?.user ?? null);
-      if (s?.user) checkAdmin(s.user.id);
-      setLoading(false);
-    });
-
-    return () => sub.subscription.unsubscribe();
+    return () => subscription.unsubscribe();
   }, []);
 
-  async function checkAdmin(userId: string) {
-    const { data } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId)
-      .eq("role", "admin")
-      .maybeSingle();
-    setIsAdmin(!!data);
-  }
+  const userId = user?.id;
+  useEffect(() => {
+    setRole(null);
+    if (!userId) return;
+    let current = true;
+    async function checkAdmin(id: string) {
+      let admin = false;
+      try {
+        const { data, error } = await supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", id)
+          .eq("role", "admin")
+          .maybeSingle();
+        admin = !error && data?.role === "admin";
+      } catch {
+        // Deny access when a role cannot be verified.
+      }
+      if (current) setRole({ userId: id, admin });
+    }
+    void checkAdmin(userId);
+    return () => { current = false; };
+  }, [userId]);
+
+  const loading = !initialized || (!!userId && role?.userId !== userId);
+  const isAdmin = !!role && role.userId === userId && role.admin;
 
   return { session, user, isAdmin, loading, signOut: () => supabase.auth.signOut() };
 }
