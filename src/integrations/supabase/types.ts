@@ -14,6 +14,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      settings_history: {
+        Row: { id: number; actor: string|null; fields: string[]; changed_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       coupons: {
         Row: {
           expires_on: string | null
@@ -479,6 +485,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_queue: { Args: { search_term: string; status_filter: string; day_filter: string; page_number: number }; Returns: Json }
       save_catalogue: { Args: { p_product: Json; p_before?: Json }; Returns: string }
       store_settings: { Args: Record<never, never>; Returns: Json }
       active_coupon: { Args: { p_code: string }; Returns: Json }
