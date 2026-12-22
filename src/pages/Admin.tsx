@@ -1,4 +1,3 @@
-import OperationsReview from "@/components/OperationsReview";
 import type { Json, Tables } from "@/integrations/supabase/types";
 import RoasteryHero from "@/components/RoasteryHero";
 import ProductImage from "@/components/ProductImage";
@@ -55,9 +54,7 @@ export default function Admin() {
             <TabsTrigger value="branding">Branding</TabsTrigger>
             <TabsTrigger value="coupons">Coupons</TabsTrigger>
             <TabsTrigger value="settings">Settings</TabsTrigger>
-            <TabsTrigger value="operations">Operations</TabsTrigger>
           </TabsList>
-          <TabsContent value="operations" className="mt-6"><OperationsReview /></TabsContent>
           <TabsContent value="orders" className="mt-6"><OrdersTab /></TabsContent>
           <TabsContent value="inquiries" className="mt-6"><InquiriesTab /></TabsContent>
           <TabsContent value="products" className="mt-6"><ProductsTab /></TabsContent>
