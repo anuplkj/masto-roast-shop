@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 const navItems = [
   { to: "/shop", label: "Shop" },
   { to: "/story", label: "Story" },
-  { to: "/wholesale", label: "Wholesale" },
+  { to: "/wholesale", label: "For Business" },
   { to: "/#contact", label: "Contact" },
 ];
 
@@ -24,14 +24,9 @@ export default function Header() {
       <div className="container flex h-16 items-center justify-between gap-4">
         <Link to="/" className="flex items-center gap-2">
           {settings?.logo_url ? (
-            <img src={settings.logo_url} alt={settings.brand_name} className="h-9 w-auto object-contain" />
+            <img src={settings.logo_url} alt={settings.brand_name} className="h-9 max-w-[36vw] w-auto object-contain" />
           ) : (
-            <>
-              <span className="font-serif text-xl font-semibold tracking-tight text-espresso">Masto</span>
-              <span className="hidden text-xs uppercase tracking-[0.2em] text-muted-foreground sm:inline">
-                Artisan Roastery
-              </span>
-            </>
+            <span className="flex items-center gap-2 text-[#742b1e]"><span lang="ne" className="text-2xl font-bold leading-normal">मष्टो</span><span className="border-l border-current/30 pl-2 font-serif text-xl font-semibold leading-none tracking-tight">{settings?.brand_name === "Masto Artisan Roastery" || !settings?.brand_name ? "Masto" : settings.brand_name}</span></span>
           )}
         </Link>
 
@@ -76,7 +71,7 @@ export default function Header() {
           <button
             className="inline-flex h-10 w-10 items-center justify-center rounded-full hover:bg-secondary md:hidden"
             onClick={() => setOpen((v) => !v)}
-            aria-label="Menu"
+            aria-expanded={open} aria-label="Menu"
           >
             <Menu className="h-5 w-5" />
           </button>

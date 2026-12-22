@@ -1,3 +1,4 @@
+import { grinds, sameLine, reserved, type Grind } from "@/lib/grind";
 import { cartIssue } from "@/lib/cart-check";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -10,13 +11,14 @@ export interface CartItem {
   slug: string;
   weight: Weight;
   qty: number;
+  grind?: Grind;
 }
 
 interface CartContextValue {
   items: CartItem[];
-  add: (productId: string, slug: string, weight: Weight, qty?: number) => void;
-  update: (productId: string, weight: Weight, qty: number) => void;
-  remove: (productId: string, weight: Weight) => void;
+  add: (productId: string, slug: string, weight: Weight, qty?: number, grind?: Grind) => void;
+  update: (productId: string, weight: Weight, qty: number, grind?: Grind) => void;
+  remove: (productId: string, weight: Weight, grind?: Grind) => void;
   clear: () => void;
   count: number;
   subtotal: number;
@@ -35,7 +37,7 @@ function readStored(): CartItem[] {
     const rows = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(rows)) return [];
     return rows.filter(i => typeof i?.productId === "string" && typeof i.weight === "string" && Number.isSafeInteger(i.qty) && i.qty > 0)
-      .map(i => ({ ...i, slug: typeof i.slug === "string" ? i.slug : "" }));
+      .map(i => ({ ...i, grind: grinds.includes(i.grind) ? i.grind : grinds[0], slug: typeof i.slug === "string" ? i.slug : "" }));
   } catch {
     return [];
   }
@@ -60,37 +62,37 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return m;
   }, [products]);
 
-  const add = useCallback((productId: string, slug: string, weight: Weight, qty = 1) => {
+  const add = useCallback((productId: string, slug: string, weight: Weight, qty = 1, grind: Grind = grinds[0]) => {
     setItems((prev) => {
-      const idx = prev.findIndex((i) => i.productId === productId && i.weight === weight);
+      const idx = prev.findIndex((i) => sameLine(i,{ productId, weight, qty: 1, grind }));
       if (idx >= 0) {
         const next = [...prev];
         next[idx] = { ...next[idx], qty: next[idx].qty + qty };
         return next;
       }
-      return [...prev, { productId, slug, weight, qty }];
+      return [...prev, { productId, slug, weight, qty, grind }];
     });
   }, []);
 
-  const update = useCallback((productId: string, weight: Weight, qty: number) => {
+  const update = useCallback((productId: string, weight: Weight, qty: number, grind: Grind = grinds[0]) => {
     setItems((prev) =>
-      prev.map((i) => (i.productId === productId && i.weight === weight ? { ...i, qty } : i)).filter((i) => i.qty > 0)
+      prev.map((i) => (sameLine(i,{ productId, weight, qty: 1, grind }) ? { ...i, qty } : i)).filter((i) => i.qty > 0)
     );
   }, []);
 
-  const remove = useCallback((productId: string, weight: Weight) => {
-    setItems((prev) => prev.filter((i) => !(i.productId === productId && i.weight === weight)));
+  const remove = useCallback((productId: string, weight: Weight, grind: Grind = grinds[0]) => {
+    setItems((prev) => prev.filter((i) => !(sameLine(i,{ productId, weight, qty: 1, grind }))));
   }, []);
 
   const clear = useCallback(() => setItems([]), []);
 
   const purchased = useCallback((lines: CartItem[]) => {
     setItems(prev => prev.map(it => {
-      const line = lines.find(l => l.productId === it.productId && l.weight === it.weight);
+      const line = lines.find(l => sameLine(l,it));
       return line ? { ...it, qty: it.qty - line.qty } : it;
     }).filter(it => it.qty > 0));
   }, []);
-  const invalid = items.some(it => cartIssue(it, productsById.get(it.productId)));
+  const invalid = items.some(it => cartIssue({ ...it, qty: reserved(items,it.productId,it.weight) }, productsById.get(it.productId)));
   const { count, subtotal } = useMemo(() => {
     let c = 0;
     let s = 0;

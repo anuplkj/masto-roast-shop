@@ -9,7 +9,7 @@ import Footer from "@/components/Footer";
 import SEO from "@/components/SEO";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+
 import { Textarea } from "@/components/ui/textarea";
 import { useCart } from "@/context/CartContext";
 import { useSettings } from "@/hooks/useSettings";
@@ -102,10 +102,10 @@ export default function Checkout() {
       return;
     }
     const c = await fetchActiveCoupon(couponCode).catch(() => null);
-    if (!c) {
+    if (!c || subtotal < (c.minimum_npr ?? 0)) {
       setCoupon(null);
       setAppliedCode(undefined);
-      setCouponMsg("That coupon isn't valid.");
+      setCouponMsg(c ? "Minimum basket " + formatNPR(c.minimum_npr ?? 0) : "That coupon isn't valid.");
       return;
     }
     setCoupon(c);
@@ -145,7 +145,7 @@ export default function Checkout() {
       const body = {
         ...v, coupon: appliedCode ?? null, total,
         items: items.map(it => ({
-          product_id: it.productId, weight: it.weight, qty: it.qty,
+          product_id: it.productId, weight: it.weight, grind: it.grind ?? "Whole beans", qty: it.qty,
           unit_price: productsById.get(it.productId)!.variants.find(x => x.weight === it.weight)!.price_npr,
         })),
       };
@@ -246,8 +246,8 @@ export default function Checkout() {
                 const variant = p?.variants.find((x) => x.weight === it.weight);
                 if (!p || !variant) return null;
                 return (
-                  <li key={`${it.productId}-${it.weight}`} className="flex justify-between gap-2">
-                    <span className="text-muted-foreground">{p.name} <span className="text-xs">({it.weight}) × {it.qty}</span></span>
+                  <li key={`${it.productId}-${it.weight}-${it.grind}`} className="flex justify-between gap-2">
+                    <span className="text-muted-foreground">{p.name} <span className="text-xs">({it.weight} · {it.grind}) × {it.qty}</span></span>
                     <span>{formatNPR(variant.price_npr * it.qty)}</span>
                   </li>
                 );
@@ -283,8 +283,7 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
   return (
     <div>
-      <Label className="text-foreground/85">{label}</Label>
-      <div className="mt-1">{children}</div>
+      <label className="block text-sm font-medium">{label}<span className="mt-1 block">{children}</span></label>
       {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
     </div>
   );

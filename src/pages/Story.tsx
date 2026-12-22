@@ -12,7 +12,7 @@ export default function Story() {
     <div className="min-h-screen bg-background">
       <SEO
         title="Our Story — Artisan Coffee Roasting in Nepal"
-        description="The story of Masto Artisan Roastery — manual small-batch roasting, direct relationships with Nepali farmers in Ilam, Gulmi, Kaski and Sindhuli, and the craft behind every bag."
+        description="Small-batch coffee roasting at Masto in Hattiban, Lalitpur, Nepal."
         canonical="/story"
       />
       <Header />
@@ -21,20 +21,14 @@ export default function Story() {
           <div className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Our story</div>
           <h1 className="mt-2 font-serif text-4xl text-espresso md:text-5xl">Roasted with Tradition, Crafted for Taste</h1>
           <div className="mt-8 space-y-5 text-lg leading-relaxed text-foreground/80">
-            <p>
-              Masto Artisan Roastery began as a tiny drum roaster in the back of a Kathmandu workshop. A few friends, a passion for honest coffee, and a belief that Nepal's hills could grow some of the world's most exciting beans.
-            </p>
-            <p>
-              Today we work directly with farmers in Ilam, Gulmi, Kaski and Sindhuli — paying premium prices for premium lots, processing carefully, and roasting in small batches that we taste before they ship.
-            </p>
-            <p>
-              Every bag you buy supports a farmer, a roaster, and a small team that genuinely cares about the cup in front of you.
-            </p>
+            <p>मष्टो / Masto is a small-batch coffee roastery in Hattiban, Lalitpur. We roast for people making a single cup at home and for café teams pulling espresso throughout the day.</p>
+            <p>When we taste a coffee, we ask how it will be brewed. A pour-over lets us explore the finish as it cools. In espresso, we look at how sweetness and body carry through milk.</p>
           </div>
         </div>
       </section>
 
       <section className="container py-16">
+        <img src="/masto-roastery.webp" className="mb-8 max-h-[32rem] w-full rounded-lg object-cover object-[50%_65%]" alt="Masto coffee bags and beans at the roastery" />
         <h2 className="font-serif text-3xl text-espresso">From the roastery</h2>
         <p className="mt-2 text-muted-foreground">A glimpse into our process and people.</p>
         {images.length === 0 ? (
@@ -45,7 +39,7 @@ export default function Story() {
               <figure key={img.id} className="overflow-hidden rounded-xl border border-border/60 bg-card">
                 <img
                   src={img.image_url}
-                  alt={img.caption ?? "Masto roastery"}
+                  alt={img.alt_text || img.caption || "Masto roastery"} onError={e=>{e.currentTarget.closest("figure")?.setAttribute("hidden","");}}
                   loading="lazy"
                   className="aspect-[4/3] w-full object-cover"
                 />

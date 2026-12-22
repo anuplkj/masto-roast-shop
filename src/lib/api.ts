@@ -12,6 +12,9 @@ export interface ProductVariant {
 }
 
 export interface Product {
+  archived?: boolean;
+  dispatch_note?: string | null;
+  updated_at?: string;
   id: string;
   slug: string;
   name: string;
@@ -45,6 +48,7 @@ export interface Testimonial {
 }
 
 export interface Settings {
+  hero_image?: string; headline?: string; supporting_text?: string; shop_label?: string; business_label?: string;
   brand_name: string;
   logo_url: string | null;
   whatsapp_number: string;
@@ -62,6 +66,7 @@ export interface Settings {
 }
 
 export interface Coupon {
+  minimum_npr?: number;
   code: string;
   type: "percent" | "flat";
   value: number;
@@ -69,6 +74,7 @@ export interface Coupon {
 }
 
 export interface GalleryImage {
+  alt_text?: string;
   id: string;
   image_url: string;
   caption: string | null;

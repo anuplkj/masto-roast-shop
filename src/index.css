@@ -93,3 +93,36 @@
   .shadow-soft { box-shadow: var(--shadow-soft); }
   .shadow-card { box-shadow: var(--shadow-card); }
 }
+
+.hero-wrap { container-type:inline-size; }
+.roastery-hero {display:grid;grid-template-columns:52% 48%;background:#f1e6d5;color:#402319}
+.hero-copy {align-self:center;padding:clamp(42px,6.5cqw,108px) 3cqw clamp(42px,6.5cqw,108px) max(6cqw, (100cqw - 1320px)/2);overflow-wrap:anywhere}
+.hero-place {display:flex;gap:12px;align-items:center;font-size:11px;letter-spacing:.18em;font-weight:600;text-transform:uppercase;color:#813624}
+.hero-place span {width:34px;height:1px;background:currentColor}
+.hero-copy :is(h1,h2) {margin:26px 0 20px;font-size:clamp(42px,6cqw,100px);line-height:1.025;letter-spacing:-.052em;white-space:pre-line;font-weight:500}
+.hero-copy p {font-size:clamp(16px,1.35cqw,21px);max-width:42ch;line-height:1.6;color:#5c483b}
+.hero-links {display:flex;align-items:center;gap:15px 24px;flex-wrap:wrap;margin-top:32px;font-size:14px;font-weight:600}
+.hero-links>* {display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px}
+.hero-links>*:first-child {padding:13px 21px;border-radius:5px;color:#fff9ed;background:#802f1c}
+.hero-links>*:last-child {box-shadow:inset 0 -1px currentColor}
+.hero-links a:hover {opacity:.8}
+.hero-photo {position:relative;min-height: min(41cqw,680px)}
+.hero-photo img {position:absolute;width:100%;height:100%;inset:0;object-fit:cover;object-position:50% 63%}
+@container (max-width: 760px) {
+ .roastery-hero {display:flex;flex-direction:column}
+ .hero-copy {padding:36px 6cqw 30px;width:100%}
+ .hero-copy :is(h1,h2) {font-size:clamp(36px,11.6cqw,65px);margin:18px 0 16px}
+ .hero-place {font-size:10px;letter-spacing:.14em}
+ .hero-links {margin-top:22px;gap:8px 14px;font-size:13px}
+ .hero-links>* {gap:4px}
+ .hero-links>*:first-child {padding:10px 13px}
+ .hero-photo {min-height:68cqw}
+}
+@media(max-width:640px){
+ .container {padding-left:1.1rem!important;padding-right:1.1rem!important}
+ input:not([type=checkbox]):not([type=radio]),textarea,select {font-size:16px!important}
+ .admin-shell summary {flex-wrap:wrap;overflow-wrap:anywhere}
+ .admin-shell :is(input,select,textarea,details,div) {min-width:0}
+ .admin-shell .flex {flex-wrap:wrap}
+}
+:where(a,button,input,textarea,select,summary):focus-visible {outline:3px solid #b75027;outline-offset:3px}
