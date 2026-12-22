@@ -1,3 +1,6 @@
+import type { Json, Tables } from "@/integrations/supabase/types";
+import RoasteryHero from "@/components/RoasteryHero";
+import ProductImage from "@/components/ProductImage";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -28,9 +31,8 @@ export default function Admin() {
 
   const logout = async () => { await signOut(); cache.clear(); navigate("/admin/login"); };
 
-
   return (
-    <div className="min-h-screen bg-cream">
+    <div className="admin-shell min-h-screen bg-cream">
       <header className="border-b border-border bg-background">
         <div className="container flex h-16 items-center justify-between">
           <span className="font-serif text-xl text-espresso">Masto Admin</span>
@@ -43,7 +45,7 @@ export default function Admin() {
 
       <main className="container py-10">
         <Tabs defaultValue="orders">
-          <TabsList className="flex-wrap">
+          <TabsList className="h-auto flex-wrap justify-start gap-1">
             <TabsTrigger value="orders">Orders</TabsTrigger>
             <TabsTrigger value="inquiries">Wholesale</TabsTrigger>
             <TabsTrigger value="products">Products</TabsTrigger>
@@ -70,14 +72,20 @@ export default function Admin() {
 // ============ ORDERS ============
 function OrdersTab() {
   const qc = useQueryClient();
-  const { data: orders = [], isLoading, isError, refetch } = useQuery({
-    queryKey: ["admin-orders"], gcTime: 0, refetchInterval: 15000, refetchOnReconnect: "always",
+  const [term,setTerm]=useState("");
+  const [status,setFilter]=useState("");
+  const [day,setDay]=useState("");
+  const [page,setPage]=useState(0);
+  type Queue = { fresh:number; total:number; rows:(Tables<"orders"> & { items: Tables<"order_items">[]; notification?: {state:string; attempts:number; detail:string|null} })[] };
+  const { data: queue, isLoading, isError, refetch } = useQuery({
+    queryKey: ["admin-orders",term,status,day,page], gcTime: 0, refetchInterval: 15000, refetchOnReconnect: "always",
     queryFn: async () => {
-      const { data, error } = await supabase.from("orders").select("*, items:order_items(*), notification:order_notifications(*)").order("created_at", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
+      const { data, error } = await supabase.rpc("admin_queue",{search_term:term,status_filter:status,day_filter:day,page_number:page});
+      if(error) throw error;
+      return data as unknown as Queue;
     },
   });
+  const orders = queue?.rows ?? [];
 
   useEffect(() => {
     const channel = supabase
@@ -109,13 +117,22 @@ function OrdersTab() {
     if (error) toast({ title: "Email not sent. Check notification settings.", variant: "destructive" });
     void refetch();
   }
-  if (isLoading) return <p>Loading orders…</p>;
-  if (isError) return <Button onClick={() => refetch()}>Orders unavailable. Retry</Button>;
-  if (orders.length === 0) return <p className="text-muted-foreground">No orders yet.</p>;
 
   return (
     <div className="space-y-3">
-      {orders.map((o: any) => (
+      <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4">
+        <label className="min-w-44 flex-1 text-sm">Search orders<Input type="search" placeholder="Reference, name or phone" value={term} onChange={e=>{setTerm(e.target.value);setPage(0)}} /></label>
+        <label className="text-sm">Nepal date<Input type="date" value={day} onChange={e=>{setDay(e.target.value);setPage(0)}} /></label>
+        <label className="text-sm">Status<select className="block h-10 rounded-md border bg-background px-3" value={status} onChange={e=>{setFilter(e.target.value);setPage(0)}}><option value="">All statuses</option>{["new","confirmed","fulfilled","cancelled"].map(v=><option key={v}>{v}</option>)}</select></label>
+        <Button variant="outline" onClick={()=>{setTerm("");setDay("");setFilter("");setPage(0)}}>Clear</Button>
+      </div>
+      {isError ? <Button onClick={()=>refetch()}>Orders unavailable. Retry</Button> : isLoading ? <p>Loading orders…</p> :
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span role="status">{queue?.fresh} new overall · {queue?.total} matches</span>
+          <div className="flex items-center gap-2"><Button size="sm" variant="outline" disabled={!page} onClick={()=>setPage(page-1)}>Previous</Button>{page+1}<Button size="sm" variant="outline" disabled={(page+1)*15 >= (queue?.total??0)} onClick={()=>setPage(page+1)}>Next</Button></div>
+        </div>}
+      {!isLoading && !isError && !orders.length && <p>{term||day||status?"No matching orders.":"No orders yet."}</p>}
+      {orders.map((o) => (
         <details key={o.id} className="rounded-lg border border-border bg-background p-4">
           <summary className="flex cursor-pointer items-center justify-between gap-4">
             <div>
@@ -141,9 +158,9 @@ function OrdersTab() {
             <div>
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Items</div>
               <ul className="mt-1 space-y-1 text-sm">
-                {(o.items ?? []).map((it: any) => (
+                {(o.items ?? []).map((it) => (
                   <li key={it.id} className="flex justify-between gap-2">
-                    <span>{it.product_name} ({it.weight}) × {it.qty}</span>
+                    <span>{it.product_name} ({it.weight} · {it.grind}) × {it.qty}</span>
                     <span>{formatNPR(it.unit_price * it.qty)}</span>
                   </li>
                 ))}
@@ -168,10 +185,11 @@ function OrdersTab() {
 // ============ INQUIRIES ============
 function InquiriesTab() {
   const qc = useQueryClient();
-  const { data: inquiries = [] } = useQuery({
+  const { data: inquiries = [], isError, isLoading, refetch } = useQuery({
     queryKey: ["admin-inquiries"], gcTime: 0, refetchInterval: 20000,
     queryFn: async () => {
-      const { data } = await supabase.from("wholesale_inquiries").select("*").order("created_at", { ascending: false });
+      const { data,error } = await supabase.from("wholesale_inquiries").select("*").order("created_at", { ascending: false });
+      if(error) throw error;
       return data ?? [];
     },
   });
@@ -181,11 +199,13 @@ function InquiriesTab() {
     qc.invalidateQueries({ queryKey: ["admin-inquiries"] });
   };
 
+  if (isLoading) return <p>Loading inquiries…</p>;
+  if (isError) return <Button onClick={()=>refetch()}>Inquiries unavailable. Retry</Button>;
   if (inquiries.length === 0) return <p className="text-muted-foreground">No wholesale inquiries yet.</p>;
 
   return (
     <div className="space-y-3">
-      {inquiries.map((i: any) => (
+      {inquiries.map((i) => (
         <div key={i.id} className="rounded-lg border border-border bg-background p-4">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -201,6 +221,20 @@ function InquiriesTab() {
               ))}
             </div>
           </div>
+          <p className="mt-3 text-xs text-muted-foreground">{inquiries.filter(other=>other.phone.replace(/\D/g,"")===i.phone.replace(/\D/g,"")).length} inquiries with this phone number</p>
+          <form key={[i.owner_name,i.follow_up,i.sample_status,i.outcome].join("|")} className="mt-4 grid gap-3 text-sm md:grid-cols-4" onSubmit={async e=>{
+            e.preventDefault();
+            const values = new FormData(e.currentTarget);
+            const {error}=await supabase.from("wholesale_inquiries").update({owner_name:String(values.get("owner")),follow_up:String(values.get("date"))||null,sample_status:String(values.get("sample")),outcome:String(values.get("outcome"))}).eq("id",i.id);
+            toast({title:error?error.message:"Follow-up saved"});
+            void qc.invalidateQueries({queryKey:["admin-inquiries"]});
+          }}>
+            <label>Owner<Input name="owner" defaultValue={i.owner_name??""}/></label>
+            <label>Next follow-up<Input type="date" name="date" defaultValue={i.follow_up??""}/></label>
+            <label>Sample<select name="sample" className="block h-10 w-full rounded-md border px-2" defaultValue={i.sample_status??"Not requested"}>{["Not requested","Requested","Sent","Tasted"].map(v=><option key={v}>{v}</option>)}</select></label>
+            <label>Outcome<Input name="outcome" defaultValue={i.outcome??""}/></label>
+            <Button type="submit">Save follow-up</Button>
+          </form>
         </div>
       ))}
     </div>
@@ -223,7 +257,7 @@ function ProductsTab() {
       {creating && <NewProductForm onDone={() => { setCreating(false); qc.invalidateQueries({ queryKey: ["admin-products"] }); qc.invalidateQueries({ queryKey: ["products"] }); }} />}
       <div className="space-y-3">
         {products.map((p) => (
-          <ProductRow key={p.id} product={p} onChange={() => { qc.invalidateQueries({ queryKey: ["admin-products"] }); qc.invalidateQueries({ queryKey: ["products"] }); }} />
+          <ProductRow key={p.id} product={p} onChange={() => { qc.invalidateQueries({queryKey:["product"]}); qc.invalidateQueries({ queryKey: ["admin-products"] }); qc.invalidateQueries({ queryKey: ["products"] }); }} />
         ))}
       </div>
     </div>
@@ -240,15 +274,10 @@ function NewProductForm({ onDone }: { onDone: () => void }) {
     if (!name || !slug) { toast({ title: "Name and slug required" }); return; }
     setSaving(true);
     try {
-      const { data: prod, error } = await supabase.from("products").insert({
-        name, slug: slug.toLowerCase().replace(/[^a-z0-9-]/g, "-"),
-        short_note: shortNote || null, active: true, featured: false,
-      }).select("id").single();
-      if (error) throw error;
-      await supabase.from("product_variants").insert(WEIGHTS.map((w, idx) => ({
-        product_id: prod.id, weight: w, price_npr: 500 * (idx + 1), stock: 0,
-      })));
-      toast({ title: "Product created" });
+      const {error}=await supabase.rpc("save_catalogue",{p_product:{name,slug:slug.trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""),short_note:shortNote||null}});
+      if(error) throw error;
+      toast({ title: "Hidden draft created",description:"Enter prices, stock and coffee details before publishing." });
+
       onDone();
     } catch (e: any) {
       toast({ title: "Failed", description: e?.message, variant: "destructive" });
@@ -277,48 +306,32 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
 
   const update = (patch: Partial<Product>) => setP({ ...p, ...patch });
 
+  const [preview,setPreview]=useState(false);
+  const [saving,setSaving]=useState(false);
   const save = async () => {
-    const { error } = await supabase.from("products").update({
-      name: p.name, slug: p.slug, short_note: p.short_note, description: p.description,
-      flavor_notes: p.flavor_notes, brew_recommendations: p.brew_recommendations,
-      roast: p.roast, process: p.process, origin: p.origin,
-      active: p.active, featured: p.featured, image_url: p.image_url,
-      elevation_m: p.elevation_m, variety: p.variety, harvest_year: p.harvest_year,
-      seo_description: p.seo_description,
-    } as any).eq("id", p.id);
-    if (error) { toast({ title: "Save failed", description: error.message, variant: "destructive" }); return; }
-    for (const v of p.variants) {
-      const original = product.variants.find(row => row.id === v.id);
-      if (!original || (original.stock === v.stock && original.price_npr === v.price_npr)) continue;
-      const { error: conflict } = await supabase.from("product_variants")
-        .update({ price_npr: v.price_npr, stock: v.stock }).eq("id", v.id)
-        .eq("stock", original.stock).eq("price_npr", original.price_npr).select("id").single();
-      if (conflict) {
-        toast({ title: "Bag update failed. Review current stock and prices.", variant: "destructive" });
-        onChange();
-        return;
-      }
-    }
-    toast({ title: "Saved" });
+    setSaving(true);
+    const {error}=await supabase.rpc("save_catalogue",{p_product:p as unknown as Json,p_before:product as unknown as Json});
+    setSaving(false);
+    if(error){toast({title:"No changes saved",description:error.message,variant:"destructive"});return;}
+    toast({title:p.active?"Published":"Saved privately"});
     onChange();
   };
 
   const remove = async () => {
-    if (p.image_url) await deleteImage("product-images", p.image_url).catch(() => {});
+
     const { error } = await supabase.from("products").delete().eq("id", p.id);
     if (error) { toast({ title: "Delete failed", description: error.message, variant: "destructive" }); return; }
+    if(product.image_url) await deleteImage("product-images",product.image_url).catch(()=>{});
     toast({ title: "Deleted" });
     onChange();
   };
 
   const onUpload = async (file: File) => {
     try {
-      if (p.image_url) await deleteImage("product-images", p.image_url).catch(() => {});
-      const url = await uploadImage("product-images", file, p.slug);
-      await supabase.from("products").update({ image_url: url }).eq("id", p.id);
-      update({ image_url: url });
-      toast({ title: "Image uploaded" });
-      onChange();
+      const url = await uploadImage("product-images",file,p.id);
+      update({image_url:url});
+      toast({title:"Photo ready. Save changes to publish."});
+
     } catch (e: any) {
       toast({ title: "Upload failed", description: e?.message, variant: "destructive" });
     }
@@ -336,7 +349,8 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
         </div>
         <div className="flex items-center gap-3">
           <span className="text-xs text-muted-foreground">Stock: {p.variants.reduce((a, v) => a + v.stock, 0)}</span>
-          <span className={`text-xs ${p.active ? "text-accent" : "text-muted-foreground"}`}>{p.active ? "Active" : "Hidden"}</span>
+          <span className={`text-xs ${p.active ? "text-accent" : "text-muted-foreground"}`}>{p.active ? "Active" : p.archived ? "Archived" : "Draft"}</span>
+            {p.variants.some(v=>v.stock<=5) && <span className="text-sm text-amber-800">Low stock · {p.variants.filter(v=>v.stock<=5).map(v=>v.weight).join(", ")}</span>}
         </div>
       </summary>
       <div className="mt-4 grid gap-4 border-t border-border pt-4 md:grid-cols-2">
@@ -348,7 +362,7 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
               <Upload className="h-4 w-4" /> Upload
               <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && onUpload(e.target.files[0])} />
             </label>
-            {p.image_url && <Button size="sm" variant="ghost" onClick={async () => { await deleteImage("product-images", p.image_url!).catch(() => {}); await supabase.from("products").update({ image_url: null }).eq("id", p.id); update({ image_url: null }); onChange(); }}>Remove</Button>}
+            {p.image_url && <Button variant="outline" onClick={()=>update({image_url:null})}>Remove from draft</Button>}
           </div>
         </div>
         <div><Label>Name</Label><Input value={p.name} onChange={(e) => update({ name: e.target.value })} className="mt-1" /></div>
@@ -357,13 +371,14 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
         <div><Label>Process</Label><Input value={p.process ?? ""} onChange={(e) => update({ process: e.target.value })} className="mt-1" /></div>
         <div><Label>Origin</Label><Input value={p.origin ?? ""} onChange={(e) => update({ origin: e.target.value })} className="mt-1" /></div>
         <div><Label>Short note</Label><Input value={p.short_note ?? ""} onChange={(e) => update({ short_note: e.target.value })} className="mt-1" /></div>
+        <label className="text-sm">Dispatch estimate<Input placeholder="Enter confirmed timing" value={p.dispatch_note??""} onChange={e=>update({dispatch_note:e.target.value})} /></label>
         <div className="md:col-span-2"><Label>Description</Label><Textarea rows={3} value={p.description ?? ""} onChange={(e) => update({ description: e.target.value })} className="mt-1" /></div>
         <div className="md:col-span-2"><Label>SEO description (meta tag, ~155 chars)</Label><Textarea rows={2} maxLength={200} value={p.seo_description ?? ""} onChange={(e) => update({ seo_description: e.target.value })} className="mt-1" /></div>
         <div><Label>Elevation (m)</Label><Input type="number" value={p.elevation_m ?? ""} onChange={(e) => update({ elevation_m: e.target.value ? Number(e.target.value) : null })} className="mt-1" /></div>
         <div><Label>Variety</Label><Input placeholder="e.g. Caturra, SL28" value={p.variety ?? ""} onChange={(e) => update({ variety: e.target.value })} className="mt-1" /></div>
         <div><Label>Harvest year</Label><Input type="number" value={p.harvest_year ?? ""} onChange={(e) => update({ harvest_year: e.target.value ? Number(e.target.value) : null })} className="mt-1" /></div>
-        <div className="md:col-span-2"><Label>Flavor notes (comma separated)</Label><Input value={p.flavor_notes.join(", ")} onChange={(e) => update({ flavor_notes: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} className="mt-1" /></div>
-        <div className="md:col-span-2"><Label>Brew recommendations (comma separated)</Label><Input value={p.brew_recommendations.join(", ")} onChange={(e) => update({ brew_recommendations: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} className="mt-1" /></div>
+        <div className="md:col-span-2"><Label>Flavor notes (comma separated)</Label><Input key={product.updated_at} defaultValue={p.flavor_notes.join(", ")} onBlur={(e) => update({ flavor_notes: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} className="mt-1" /></div>
+        <div className="md:col-span-2"><Label>Brew recommendations (comma separated)</Label><Input key={product.updated_at} defaultValue={p.brew_recommendations.join(", ")} onBlur={(e) => update({ brew_recommendations: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} className="mt-1" /></div>
         {WEIGHTS.map((w) => {
           const v = p.variants.find((x) => x.weight === w);
           if (!v) return null;
@@ -374,12 +389,15 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
             </div>
           );
         })}
-        <div className="flex items-center gap-4 md:col-span-2">
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.active} onChange={(e) => update({ active: e.target.checked })} className="accent-espresso" /> Active</label>
+        <div className="flex flex-wrap items-center gap-4 md:col-span-2">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={p.archived} checked={p.active} onChange={(e) => update({ active: e.target.checked })} className="accent-espresso" /> Active</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.featured} onChange={(e) => update({ featured: e.target.checked })} className="accent-espresso" /> Featured</label>
+          <Button variant="outline" onClick={()=>update({archived:!p.archived,active:false,featured:false})}>{p.archived?"Restore as draft":"Archive"}</Button>
+          <Button variant="outline" onClick={()=>setPreview(!preview)}>Toggle preview</Button>
         </div>
+        {preview && <div className="md:col-span-2 rounded-xl border bg-card p-4 grid gap-5 sm:grid-cols-2"><ProductImage className="aspect-[5/3]" src={p.image_url} alt={p.name}/><div><h3 className="font-serif text-2xl">{p.name}</h3><p>{p.origin} · {p.roast} · {p.process}</p><p>{p.flavor_notes.join(" · ")}</p><p>{p.brew_recommendations.join(", ")}</p><p>{p.dispatch_note}</p>{p.variants.map(v=><p key={v.id}>{v.weight} · {formatNPR(v.price_npr)} · {v.stock} bags</p>)}</div></div>}
         <div className="flex justify-between gap-2 md:col-span-2">
-          <Button onClick={save} className="bg-espresso text-cream hover:bg-espresso/90">Save changes</Button>
+          <Button disabled={saving} onClick={save} className="bg-espresso text-cream hover:bg-espresso/90">Save changes</Button>
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="outline" className="text-destructive"><Trash2 className="mr-2 h-4 w-4" /> Delete</Button>
@@ -401,26 +419,29 @@ function GalleryTab() {
   const { data: images = [] } = useQuery({ queryKey: ["admin-gallery"], queryFn: fetchGallery });
   const [uploading, setUploading] = useState(false);
 
-  const onUpload = async (files: FileList) => {
+  const [failed,setFailed]=useState<File[]>([]);
+  const refresh=()=>{ void qc.invalidateQueries({queryKey:["admin-gallery"]}); void qc.invalidateQueries({queryKey:["gallery"]}); };
+  const onUpload = async (files: FileList | File[]) => {
     setUploading(true);
-    try {
-      for (const f of Array.from(files)) {
-        const url = await uploadImage("gallery", f);
-        await supabase.from("gallery_images").insert({ image_url: url });
+    for (const file of Array.from(files)) {
+      try {
+        const url=await uploadImage("gallery",file);
+        const {error}=await supabase.from("gallery_images").insert({image_url:url});
+        if(error) throw error;
+        setFailed(prev=>prev.filter(f=>f!==file));
+      } catch (err) {
+        setFailed(prev=>prev.includes(file)?prev:[...prev,file]);
+        toast({title:file.name,description:err instanceof Error?err.message:"Upload failed",variant:"destructive"});
       }
-      toast({ title: "Uploaded" });
-      qc.invalidateQueries({ queryKey: ["admin-gallery"] });
-      qc.invalidateQueries({ queryKey: ["gallery"] });
-    } catch (e: any) {
-      toast({ title: "Upload failed", description: e?.message, variant: "destructive" });
-    } finally { setUploading(false); }
+    }
+    setUploading(false);
+    refresh();
   };
-
-  const remove = async (id: string, url: string) => {
-    await deleteImage("gallery", url).catch(() => {});
-    await supabase.from("gallery_images").delete().eq("id", id);
-    qc.invalidateQueries({ queryKey: ["admin-gallery"] });
-    qc.invalidateQueries({ queryKey: ["gallery"] });
+  const remove = async(id:string,url:string)=>{
+    const {error}=await supabase.from("gallery_images").delete().eq("id",id);
+    if(error){toast({title:error.message});return;}
+    await deleteImage("gallery",url).catch(()=>{});
+    refresh();
   };
 
   return (
@@ -429,11 +450,30 @@ function GalleryTab() {
         <Upload className="h-4 w-4" /> {uploading ? "Uploading…" : "Upload photos"}
         <input type="file" multiple accept="image/*" className="hidden" disabled={uploading} onChange={(e) => e.target.files && onUpload(e.target.files)} />
       </label>
+      {failed.map((file,i)=><Button key={i} disabled={uploading} variant="outline" onClick={()=>onUpload([file])}>Retry {file.name}</Button>)}
       <div className="mt-6 grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
         {images.map((img) => (
           <div key={img.id} className="group relative overflow-hidden rounded-lg border border-border bg-background">
-            <img src={img.image_url} alt="" className="aspect-[4/3] w-full object-cover" loading="lazy" />
-            <button onClick={() => remove(img.id, img.image_url)} className="absolute right-2 top-2 rounded-full bg-background/90 p-1.5 text-destructive opacity-0 transition-opacity group-hover:opacity-100">
+            <img src={img.image_url} alt={img.alt_text||img.caption||"Gallery image"} onError={e=>{e.currentTarget.alt="Source unavailable. Replace this photo.";}} className="aspect-[4/3] w-full object-cover" loading="lazy" />
+            <form className="space-y-2 p-3 text-sm" onSubmit={async e=>{
+              e.preventDefault();
+              const form=new FormData(e.currentTarget);
+              const photo=form.get("photo");
+              try {
+                const url=photo instanceof File && photo.size?await uploadImage("gallery",photo):img.image_url;
+                const {error}=await supabase.from("gallery_images").update({caption:String(form.get("caption")),alt_text:String(form.get("alt")),sort_order:Number(form.get("sort")),image_url:url}).eq("id",img.id);
+                if(error) throw error;
+                if(url!==img.image_url) await deleteImage("gallery",img.image_url).catch(()=>{});
+                refresh();toast({title:"Gallery saved"});
+              } catch(err){toast({title:err instanceof Error?err.message:"Save failed",variant:"destructive"});}
+            }}>
+              <label>Caption<Input name="caption" defaultValue={img.caption??""}/></label>
+              <label>Alternative text<Input name="alt" defaultValue={img.alt_text??""}/></label>
+              <label>Display order<Input name="sort" type="number" defaultValue={img.sort_order}/></label>
+              <label>Replace photo<Input name="photo" type="file" accept="image/png,image/jpeg,image/webp"/></label>
+              <Button size="sm">Save photo</Button>
+            </form>
+            <button aria-label="Delete photo" onClick={() => remove(img.id, img.image_url)} className="absolute right-2 top-2 rounded-full bg-background/90 p-1.5 text-destructive ">
               <Trash2 className="h-4 w-4" />
             </button>
           </div>
@@ -455,9 +495,11 @@ function BrandingTab() {
 
   const onUpload = async (file: File) => {
     try {
-      if (settings.logo_url) await deleteImage("branding", settings.logo_url).catch(() => {});
+
       const url = await uploadImage("branding", file, "logo");
-      await supabase.from("settings").update({ logo_url: url }).eq("id", 1);
+      const {error}=await supabase.from("settings").update({ logo_url: url }).eq("id", 1);
+      if(error) throw error;
+      if(settings.logo_url) await deleteImage("branding",settings.logo_url).catch(()=>{});
       qc.invalidateQueries({ queryKey: ["admin-settings"] });
       qc.invalidateQueries({ queryKey: ["settings"] });
       toast({ title: "Logo updated" });
@@ -465,21 +507,25 @@ function BrandingTab() {
   };
 
   const removeLogo = async () => {
-    if (settings.logo_url) await deleteImage("branding", settings.logo_url).catch(() => {});
-    await supabase.from("settings").update({ logo_url: null }).eq("id", 1);
+    const {error}=await supabase.from("settings").update({ logo_url:null }).eq("id",1);
+    if(error){toast({title:error.message});return;}
+    if(settings.logo_url) await deleteImage("branding",settings.logo_url).catch(()=>{});
+
     qc.invalidateQueries({ queryKey: ["admin-settings"] });
     qc.invalidateQueries({ queryKey: ["settings"] });
   };
 
   const saveName = async () => {
-    await supabase.from("settings").update({ brand_name: name }).eq("id", 1);
+    if(!name.trim()) return toast({title:"Brand name required"});
+    const {error}=await supabase.from("settings").update({brand_name:name.trim()}).eq("id",1);
+    if(error) return toast({title:error.message});
     qc.invalidateQueries({ queryKey: ["admin-settings"] });
     qc.invalidateQueries({ queryKey: ["settings"] });
     toast({ title: "Brand name saved" });
   };
 
   return (
-    <div className="grid max-w-2xl gap-6 rounded-lg border border-border bg-background p-6">
+    <div className="grid max-w-6xl gap-6 rounded-lg border border-border bg-background p-6">
       <div>
         <Label>Brand name</Label>
         <div className="mt-1 flex gap-2"><Input value={name} onChange={(e) => setName(e.target.value)} /><Button onClick={saveName}>Save</Button></div>
@@ -498,6 +544,7 @@ function BrandingTab() {
         </div>
         <p className="mt-2 text-xs text-muted-foreground">PNG with transparent background works best. Max 2MB.</p>
       </div>
+      <HeroEditor settings={settings} />
     </div>
   );
 }
@@ -509,13 +556,16 @@ function CouponsTab() {
     queryKey: ["admin-coupons"],
     queryFn: async () => (await supabase.from("coupons").select("*").order("code")).data ?? [],
   });
-  const [draft, setDraft] = useState({ code: "", type: "percent" as "percent" | "flat", value: 10, active: true });
+  const [draft, setDraft] = useState({ code: "", type: "percent" as "percent" | "flat", value: 10, active: true, expires_on:"", minimum_npr:0, max_uses:"" });
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin-coupons"] });
   const add = async () => {
-    if (!draft.code.trim()) return;
-    await supabase.from("coupons").upsert({ ...draft, code: draft.code.trim().toUpperCase() });
-    setDraft({ code: "", type: "percent", value: 10, active: true });
+    const code=draft.code.trim().toUpperCase();
+    if(!code || !Number.isInteger(draft.value) || draft.value<=0 || (draft.type==="percent" && draft.value>100) || draft.minimum_npr<0 || (draft.max_uses && Number(draft.max_uses)<1)) return toast({title:"Check coupon code, amount and limits"});
+    const {error}=await supabase.from("coupons").upsert({...draft,code,expires_on:draft.expires_on||null,max_uses:draft.max_uses?Number(draft.max_uses):null},{defaultToNull:false});
+    if(error) return toast({title:error.message,variant:"destructive"});
+    setDraft({code:"",type:"percent",value:10,active:true,minimum_npr:0,expires_on:"",max_uses:""});
+
     refresh();
   };
   const remove = async (code: string) => { await supabase.from("coupons").delete().eq("code", code); refresh(); };
@@ -532,7 +582,12 @@ function CouponsTab() {
             <option value="flat">Flat (Rs.)</option>
           </select>
           <Input type="number" value={draft.value} onChange={(e) => setDraft({ ...draft, value: Number(e.target.value) || 0 })} />
-          <Button onClick={add} className="bg-espresso text-cream hover:bg-espresso/90">Add</Button>
+          <Button onClick={add} className="bg-espresso text-cream hover:bg-espresso/90">Save coupon</Button>
+        </div>
+        <div className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
+          <label>Minimum basket (NPR)<Input type="number" min="0" value={draft.minimum_npr} onChange={e=>setDraft({...draft,minimum_npr:Number(e.target.value)})}/></label>
+          <label>Valid through (Nepal)<Input type="date" value={draft.expires_on} onChange={e=>setDraft({...draft,expires_on:e.target.value})}/></label>
+          <label>Max uses · blank for unlimited<Input type="number" min="1" value={draft.max_uses} onChange={e=>setDraft({...draft,max_uses:e.target.value})}/></label>
         </div>
       </div>
       <div className="mt-6 space-y-2">
@@ -541,8 +596,10 @@ function CouponsTab() {
             <div>
               <div className="font-mono font-medium">{c.code}</div>
               <div className="text-xs text-muted-foreground">{c.type === "percent" ? `${c.value}% off` : `Rs. ${c.value} off`}</div>
+              <p className="text-xs">{c.redemptions} / {c.max_uses??"∞"} used · Min {formatNPR(c.minimum_npr)} · {c.expires_on||"No expiry"}</p>
             </div>
             <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={()=>setDraft({code:c.code,type:c.type,value:c.value,active:c.active,minimum_npr:c.minimum_npr,max_uses:c.max_uses?.toString()??"",expires_on:c.expires_on??""})}>Edit</Button>
               <Button size="sm" variant={c.active ? "default" : "outline"} onClick={() => toggle(c)}>{c.active ? "Active" : "Inactive"}</Button>
               <Button size="sm" variant="outline" onClick={() => remove(c.code)}>Delete</Button>
             </div>
@@ -563,8 +620,15 @@ function SettingsTab() {
   if (!s) return null;
 
   const save = async () => {
+    const validPhone=(n:string)=>/^\+?[\d ()-]+$/.test(n) && /^\d{7,15}$/.test(n.replace(/\D/g,""));
+    const validEmail=(v:string)=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+    if(!validPhone(s.whatsapp_number)||[s.wholesale_whatsapp,s.contact_phone].some(n=>n&&!validPhone(n)))return toast({title:"Check phone and WhatsApp numbers"});
+    if(!validEmail(s.contact_email)||!validEmail(s.notification_email))return toast({title:"Check both email addresses"});
+    if([s.shipping_flat_rate,s.free_shipping_threshold].some(n=>!Number.isSafeInteger(n)||n<0))return toast({title:"Enter non-negative whole rupees"});
+    if(!s.pickup_address?.trim()||(s.bank_transfer_enabled&&!s.bank_details.trim()))return toast({title:"Add a pickup address and any required bank details"});
+    if([s.instagram_url,s.facebook_url].some(v=>v&&(!URL.canParse(v)||!v.startsWith("https://")))) return toast({title:"Use full HTTPS social links"});
     const { error } = await supabase.from("settings").update({
-      whatsapp_number: s.whatsapp_number, wholesale_whatsapp: s.wholesale_whatsapp,
+      whatsapp_number: s.whatsapp_number.replace(/\D/g,""), wholesale_whatsapp: s.wholesale_whatsapp?.replace(/\D/g,"")||null,
       shipping_flat_rate: s.shipping_flat_rate, free_shipping_threshold: s.free_shipping_threshold,
       bank_details: s.bank_details, contact_email: s.contact_email, contact_phone: s.contact_phone,
       pickup_address: s.pickup_address, instagram_url: s.instagram_url, facebook_url: s.facebook_url,
@@ -573,6 +637,7 @@ function SettingsTab() {
     }).eq("id", 1);
     if (error) { toast({ title: "Save failed", description: error.message, variant: "destructive" }); return; }
     qc.invalidateQueries({ queryKey: ["admin-settings"] });
+    void qc.invalidateQueries({queryKey:["settings-log"]});
     qc.invalidateQueries({ queryKey: ["settings"] });
     toast({ title: "Settings saved" });
   };
@@ -600,6 +665,7 @@ function SettingsTab() {
         <Switch checked={s.bank_transfer_enabled !== false} onCheckedChange={(v) => setS({ ...s, bank_transfer_enabled: v })} />
       </div>
       <Button onClick={save} className="bg-espresso text-cream hover:bg-espresso/90">Save settings</Button>
+      <SettingsLog/>
     </div>
   );
 }
@@ -610,24 +676,25 @@ function TestimonialsTab() {
   const { data: items = [] } = useQuery({
     queryKey: ["admin-testimonials"],
     queryFn: async () => {
-      const { data } = await (supabase as any).from("testimonials").select("*").order("sort_order").order("created_at", { ascending: false });
+      const { data } = await supabase.from("testimonials").select("*").order("sort_order").order("created_at", { ascending: false });
       return (data ?? []) as any[];
     },
   });
   const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState<any>({ kind: "testimonial", author: "", role: "", quote: "", logo_url: "", sort_order: 0, active: true });
+  const [draft, setDraft] = useState<any>({ kind: "testimonial", author: "", role: "", quote: "", logo_url: "", sort_order: 0, active: false });
   const refresh = () => { qc.invalidateQueries({ queryKey: ["admin-testimonials"] }); qc.invalidateQueries({ queryKey: ["testimonials"] }); };
 
   const create = async () => {
-    const payload: any = { ...draft };
+    if(!draft.author.trim() || (draft.kind==="testimonial"?!draft.quote.trim():!draft.logo_url)) return toast({title:"Add a name and the quote or logo"});
+    const payload={...draft};
     if (!payload.author) payload.author = null;
     if (!payload.role) payload.role = null;
     if (!payload.quote) payload.quote = null;
     if (!payload.logo_url) payload.logo_url = null;
-    const { error } = await (supabase as any).from("testimonials").insert(payload);
+    const { error } = await supabase.from("testimonials").insert(payload);
     if (error) { toast({ title: "Failed", description: error.message, variant: "destructive" }); return; }
     setCreating(false);
-    setDraft({ kind: "testimonial", author: "", role: "", quote: "", logo_url: "", sort_order: 0, active: true });
+    setDraft({ kind: "testimonial", author: "", role: "", quote: "", logo_url: "", sort_order: 0, active: false });
     refresh();
   };
 
@@ -635,7 +702,7 @@ function TestimonialsTab() {
     try {
       const url = await uploadImage("branding", file, `testimonial-${Date.now()}`);
       if (id) {
-        await (supabase as any).from("testimonials").update({ logo_url: url }).eq("id", id);
+        await supabase.from("testimonials").update({ logo_url: url }).eq("id", id);
       } else {
         setDraft({ ...draft, logo_url: url });
       }
@@ -647,11 +714,11 @@ function TestimonialsTab() {
   };
 
   const remove = async (id: string) => {
-    await (supabase as any).from("testimonials").delete().eq("id", id);
+    await supabase.from("testimonials").delete().eq("id", id);
     refresh();
   };
   const toggleActive = async (id: string, active: boolean) => {
-    await (supabase as any).from("testimonials").update({ active }).eq("id", id);
+    await supabase.from("testimonials").update({ active }).eq("id", id);
     refresh();
   };
 
@@ -662,6 +729,7 @@ function TestimonialsTab() {
           <Plus className="mr-2 h-4 w-4" /> Add testimonial / logo
         </Button>
       </div>
+      <p className="text-sm">New entries are hidden. Confirm permission before showing a quote or partner logo.</p>
       {creating && (
         <div className="rounded-lg border border-dashed border-border bg-background p-4">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -720,6 +788,18 @@ function TestimonialsTab() {
                   </div>
                 )}
               </div>
+              <details className="w-full text-sm"><summary className="cursor-pointer underline">Edit and reorder</summary>
+                <form className="space-y-2 py-3" onSubmit={async e=>{
+                  e.preventDefault();const form=new FormData(e.currentTarget);
+                  const {error}=await supabase.from("testimonials").update({author:String(form.get("author")),role:String(form.get("role")??""),quote:String(form.get("quote")??""),sort_order:Number(form.get("rank"))}).eq("id",t.id);
+                  if(error)return toast({title:error.message});refresh();toast({title:"Changes saved"});
+                }}>
+                  <label>Name<Input name="author" required defaultValue={t.author}/></label>
+                  {t.kind==="testimonial" && <><label>Role or location<Input name="role" defaultValue={t.role}/></label><label>Quote<Textarea name="quote" required defaultValue={t.quote}/></label></>}
+                  <label>Display order<Input name="rank" type="number" defaultValue={t.sort_order}/></label>
+                  <Button size="sm">Save</Button>
+                </form>
+              </details>
               <div className="flex flex-col gap-2">
                 <Button size="sm" variant={t.active ? "default" : "outline"} onClick={() => toggleActive(t.id, !t.active)}>
                   {t.active ? "Active" : "Hidden"}
@@ -732,4 +812,55 @@ function TestimonialsTab() {
       </div>
     </div>
   );
+}
+
+function HeroEditor({settings}:{settings:Settings}) {
+  const qc=useQueryClient();
+  const [mobile,setMobile]=useState(false);
+  const [draft,setDraft]=useState({headline:settings.headline||"", supporting_text:settings.supporting_text||"",hero_image:settings.hero_image||"",shop_label:settings.shop_label||"",business_label:settings.business_label||""});
+  const [busy,setBusy]=useState(false);
+  async function image(file:File) {
+    setBusy(true);
+    try { const url=await uploadImage("branding",file,"hero"); setDraft(d=>({...d,hero_image:url})); }
+    catch(e){ toast({title:e instanceof Error?e.message:"Upload failed",variant:"destructive"}); }
+    finally{setBusy(false)}
+  }
+  async function publish(){
+    const {error}=await supabase.from("settings").update(draft).eq("id",1);
+    if(error) return toast({title:error.message,variant:"destructive"});
+    ["settings","admin-settings","settings-log"].forEach(k=>void qc.invalidateQueries({queryKey:[k]}));
+    toast({title:"Homepage updated"});
+  }
+  return <section className="grid min-w-0 gap-4 border-t pt-5">
+    <h2 className="font-serif text-2xl">मष्टो / Masto · Homepage</h2>
+    <div className="grid gap-3 text-sm md:grid-cols-2">
+      <label>Headline<Textarea maxLength={90} value={draft.headline} placeholder="Small batches. Distinct coffees." onChange={e=>setDraft({...draft,headline:e.target.value})}/></label>
+      <label>Supporting text<Textarea maxLength={240} value={draft.supporting_text} onChange={e=>setDraft({...draft,supporting_text:e.target.value})}/></label>
+      <label>Shop button<Input maxLength={32} value={draft.shop_label} placeholder="Shop Coffee" onChange={e=>setDraft({...draft,shop_label:e.target.value})}/></label>
+      <label>Business button<Input maxLength={40} value={draft.business_label} placeholder="Coffee for Your Business" onChange={e=>setDraft({...draft,business_label:e.target.value})}/></label>
+      <label>Hero photo<Input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>e.target.files?.[0]&&image(e.target.files[0])}/></label>
+      <Button variant="outline" onClick={()=>setDraft({...draft,hero_image:""})}>Use original photo</Button>
+    </div>
+    <div className="flex flex-wrap gap-3">
+      <Button aria-pressed={mobile} variant="outline" onClick={()=>setMobile(!mobile)}>{mobile?"Desktop preview":"Mobile preview"}</Button>
+      <Button disabled={busy} onClick={publish}>Publish homepage</Button>
+    </div>
+    <div className={mobile?"mx-auto w-full max-w-[390px]":"w-full min-w-0"}><RoasteryHero preview settings={draft}/></div>
+  </section>;
+}
+
+function SettingsLog(){
+  const {data}=useQuery({queryKey:["settings-log"],queryFn:async()=>{
+    const {data,error}=await supabase.from("settings_history").select("*").order("id",{ascending:false}).limit(10);
+    if(error) throw error;
+    return data;
+  }});
+  return <section className="mt-4 border-t pt-4">
+    <h3 className="font-serif text-xl">Recent changes</h3>
+    {data?.map(row=><p key={row.id} className="mt-2 break-words text-sm">{new Date(row.changed_at).toLocaleString()} · {row.actor?.slice(0,8)||"System"} · {row.fields.join(", ")}</p>)}
+    <Button className="mt-4" variant="outline" onClick={async()=>{
+      const {error}=await supabase.functions.invoke("send-order-notification",{body:{test:true}});
+      toast({title:error?"Test unavailable. Check test inbox and sender configuration.":"Test accepted by email provider",variant:error?"destructive":"default"});
+    }}>Send to staging inbox</Button>
+  </section>;
 }

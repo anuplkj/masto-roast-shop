@@ -77,7 +77,7 @@ export default function Account() {
                   <ul className="mt-2 text-sm">
                     {(o.items ?? []).map((it: any) => (
                       <li key={it.id} className="text-foreground/85">
-                        {it.product_name} <span className="text-muted-foreground">({it.weight}) × {it.qty}</span>
+                        {it.product_name} <span className="text-muted-foreground">({it.weight} · {it.grind ?? "Whole beans"}) × {it.qty}</span>
                       </li>
                     ))}
                   </ul>

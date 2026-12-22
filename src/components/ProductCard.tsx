@@ -1,31 +1,21 @@
 import { Link } from "react-router-dom";
-import { formatNPR, startingPrice, type Product } from "@/lib/api";
+import { formatNPR, type Product } from "@/lib/api";
 import ProductImage from "./ProductImage";
 
-export default function ProductCard({ product }: { product: Product }) {
-  return (
-    <Link
-      to={`/product/${product.slug}`}
-      className="group block overflow-hidden rounded-lg border border-border/60 bg-card transition-all hover:shadow-card"
-    >
-      <ProductImage className="aspect-square" label={product.process ?? undefined} src={product.image_url} alt={product.name} />
-      <div className="p-5">
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="font-serif text-lg leading-tight text-espresso group-hover:text-accent">
-            {product.name}
-          </h3>
-          <div className="shrink-0 text-right">
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">From</div>
-            <div className="font-medium">{formatNPR(startingPrice(product))}</div>
-          </div>
-        </div>
-        {product.short_note && <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{product.short_note}</p>}
-        <div className="mt-4 flex items-center gap-2 text-[11px] uppercase tracking-wider text-muted-foreground">
-          {product.roast && <span>{product.roast}</span>}
-          {product.roast && product.origin && <span>•</span>}
-          {product.origin && <span>{product.origin}</span>}
-        </div>
-      </div>
-    </Link>
-  );
+export default function ProductCard({product:p}:{product: Product}) {
+  const bags = p.variants.filter(v=>v.price_npr>0 && v.stock>0);
+  const cheapest = [...bags].sort((a,b)=>a.price_npr-b.price_npr)[0];
+  return <Link to={"/product/"+p.slug} className="group block min-w-0 border-b border-border pb-6">
+    <ProductImage className="aspect-[5/4] rounded-lg" label={p.process || undefined} src={p.image_url} alt={p.name}/>
+    <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs uppercase tracking-wider text-[#803923]">
+      <span>{p.origin}</span><span>{p.roast && p.roast+" roast"}</span>
+    </div>
+    <h3 className="my-2 font-serif text-2xl text-espresso group-hover:underline">{p.name}</h3>
+    <p className="text-sm">{p.flavor_notes.join(" · ") || p.short_note}</p>
+    <p className="mt-2 text-sm text-muted-foreground">{p.brew_recommendations.join(" / ")}</p>
+    <div className="mt-4 flex flex-wrap justify-between gap-2 text-sm">
+      <strong>{cheapest ? "From "+formatNPR(cheapest.price_npr)+" / "+cheapest.weight : "Out of stock"}</strong>
+      <span>{bags.map(b=>b.weight).join(" · ")}</span>
+    </div>
+  </Link>;
 }

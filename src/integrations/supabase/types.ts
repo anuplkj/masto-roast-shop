@@ -14,8 +14,18 @@ export type Database = {
   }
   public: {
     Tables: {
+      settings_history: {
+        Row: { id: number; actor: string|null; fields: string[]; changed_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       coupons: {
         Row: {
+          expires_on: string | null
+          minimum_npr: number
+          max_uses: number | null
+          redemptions: number
           active: boolean
           code: string
           created_at: string
@@ -23,6 +33,10 @@ export type Database = {
           value: number
         }
         Insert: {
+          expires_on?: string | null
+          minimum_npr?: number
+          max_uses?: number | null
+          redemptions?: number
           active?: boolean
           code: string
           created_at?: string
@@ -30,6 +44,10 @@ export type Database = {
           value: number
         }
         Update: {
+          expires_on?: string | null
+          minimum_npr?: number
+          max_uses?: number | null
+          redemptions?: number
           active?: boolean
           code?: string
           created_at?: string
@@ -40,6 +58,7 @@ export type Database = {
       }
       gallery_images: {
         Row: {
+          alt_text: string | null
           caption: string | null
           created_at: string
           id: string
@@ -47,6 +66,7 @@ export type Database = {
           sort_order: number
         }
         Insert: {
+          alt_text?: string | null
           caption?: string | null
           created_at?: string
           id?: string
@@ -54,6 +74,7 @@ export type Database = {
           sort_order?: number
         }
         Update: {
+          alt_text?: string | null
           caption?: string | null
           created_at?: string
           id?: string
@@ -64,6 +85,7 @@ export type Database = {
       }
       order_items: {
         Row: {
+          grind: string
           id: string
           order_id: string
           product_id: string | null
@@ -73,6 +95,7 @@ export type Database = {
           weight: Database["public"]["Enums"]["weight_option"]
         }
         Insert: {
+          grind?: string
           id?: string
           order_id: string
           product_id?: string | null
@@ -82,6 +105,7 @@ export type Database = {
           weight: Database["public"]["Enums"]["weight_option"]
         }
         Update: {
+          grind?: string
           id?: string
           order_id?: string
           product_id?: string | null
@@ -191,6 +215,8 @@ export type Database = {
       }
       products: {
         Row: {
+          dispatch_note: string | null
+          archived: boolean
           active: boolean
           brew_recommendations: string[]
           created_at: string
@@ -213,6 +239,8 @@ export type Database = {
           variety: string | null
         }
         Insert: {
+          dispatch_note?: string | null
+          archived?: boolean
           active?: boolean
           brew_recommendations?: string[]
           created_at?: string
@@ -235,6 +263,8 @@ export type Database = {
           variety?: string | null
         }
         Update: {
+          dispatch_note?: string | null
+          archived?: boolean
           active?: boolean
           brew_recommendations?: string[]
           created_at?: string
@@ -278,6 +308,11 @@ export type Database = {
       }
       settings: {
         Row: {
+          hero_image: string | null
+          headline: string | null
+          supporting_text: string | null
+          shop_label: string | null
+          business_label: string | null
           bank_details: string
           bank_transfer_enabled: boolean
           brand_name: string
@@ -296,6 +331,11 @@ export type Database = {
           wholesale_whatsapp: string | null
         }
         Insert: {
+          hero_image?: string | null
+          headline?: string | null
+          supporting_text?: string | null
+          shop_label?: string | null
+          business_label?: string | null
           bank_details?: string
           bank_transfer_enabled?: boolean
           brand_name?: string
@@ -314,6 +354,11 @@ export type Database = {
           wholesale_whatsapp?: string | null
         }
         Update: {
+          hero_image?: string | null
+          headline?: string | null
+          supporting_text?: string | null
+          shop_label?: string | null
+          business_label?: string | null
           bank_details?: string
           bank_transfer_enabled?: boolean
           brand_name?: string
@@ -392,6 +437,10 @@ export type Database = {
       }
       wholesale_inquiries: {
         Row: {
+          owner_name: string | null
+          follow_up: string | null
+          outcome: string | null
+          sample_status: string | null
           business: string
           created_at: string
           id: string
@@ -402,6 +451,10 @@ export type Database = {
           status: Database["public"]["Enums"]["inquiry_status"]
         }
         Insert: {
+          owner_name?: string | null
+          follow_up?: string | null
+          outcome?: string | null
+          sample_status?: string | null
           business: string
           created_at?: string
           id?: string
@@ -412,6 +465,10 @@ export type Database = {
           status?: Database["public"]["Enums"]["inquiry_status"]
         }
         Update: {
+          owner_name?: string | null
+          follow_up?: string | null
+          outcome?: string | null
+          sample_status?: string | null
           business?: string
           created_at?: string
           id?: string
@@ -428,6 +485,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_queue: { Args: { search_term: string; status_filter: string; day_filter: string; page_number: number }; Returns: Json }
+      save_catalogue: { Args: { p_product: Json; p_before?: Json }; Returns: string }
       store_settings: { Args: Record<never, never>; Returns: Json }
       active_coupon: { Args: { p_code: string }; Returns: Json }
       order_receipt: { Args: { p_id: string; p_key: string | null }; Returns: Json }

@@ -8,25 +8,28 @@ import SEO from "@/components/SEO";
 import { Button } from "@/components/ui/button";
 import { fetchProducts } from "@/lib/api";
 
-const ROASTS = ["Light", "Medium", "Medium-Dark", "Dark"] as const;
-const PROCESSES = ["Washed", "Natural"] as const;
-
 export default function Shop() {
-  const { data: products = [], isLoading } = useQuery({ queryKey: ["products"], queryFn: fetchProducts });
+  const { data: products = [], isLoading, isError, refetch } = useQuery({ queryKey: ["products"], queryFn: fetchProducts });
   const [roast, setRoast] = useState<string | null>(null);
   const [proc, setProc] = useState<string | null>(null);
 
+  const active = products.filter(p=>p.active);
+  const ROASTS = [...new Set(active.map(p=>p.roast).filter(Boolean))];
+  const PROCESSES = [...new Set(active.map(p=>p.process).filter(Boolean))];
+  const [brew,setBrew] = useState("");
+  const [available,setAvailable] = useState(false);
+  const methods = [...new Set(active.flatMap(p=>p.brew_recommendations))].sort();
   const filtered = useMemo(() => {
     return products
       .filter((p) => p.active)
-      .filter((p) => (!roast || p.roast === roast) && (!proc || p.process === proc));
-  }, [products, roast, proc]);
+      .filter((p) => (!roast || p.roast === roast) && (!proc || p.process === proc) && (!brew || p.brew_recommendations.includes(brew)) && (!available || p.variants.some(v=>v.price_npr>0 && v.stock>0)));
+  }, [products, roast, proc, brew, available]);
 
   return (
     <div className="min-h-screen bg-background">
       <SEO
-        title="Shop Single-Origin Nepali Coffee Online"
-        description="Buy specialty Nepali coffee online — single-origin, small-batch, ethically sourced beans from Ilam, Gulmi & Kaski. Whole bean or ground, shipped fresh from Kathmandu."
+        title="Shop Coffee | Single Origins & Blends"
+        description="Compare roast, process and brewing recommendations. Choose your grind and bag size."
         canonical="/shop"
         jsonLd={{
           "@context": "https://schema.org",
@@ -40,9 +43,9 @@ export default function Shop() {
       <Header />
       <section className="container py-12 md:py-16">
         <div className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Shop</div>
-        <h1 className="mt-2 font-serif text-4xl text-espresso md:text-5xl">All Coffee</h1>
+        <h1 className="mt-2 font-serif text-4xl text-espresso md:text-5xl">Find your coffee</h1>
         <p className="mt-3 max-w-xl text-muted-foreground">
-          Single-origin lots and signature blends — all small-batch and roasted to order.
+          Choose a brew method or explore by roast and process.
         </p>
 
         <div className="mt-8 flex flex-wrap items-center gap-2">
@@ -58,7 +61,13 @@ export default function Shop() {
           ))}
         </div>
 
-        {isLoading ? (
+        <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
+          <select aria-label="Brew method" className="rounded-md border bg-card p-2" value={brew} onChange={e=>setBrew(e.target.value)}><option value="">All brew methods</option>{methods.map(m=><option key={m}>{m}</option>)}</select>
+          <label><input type="checkbox" checked={available} onChange={e=>setAvailable(e.target.checked)}/> In stock only</label>
+          <button className="underline" onClick={()=>{setBrew("");setProc(null);setRoast(null);setAvailable(false)}}>Clear filters</button>
+          <span role="status" className="text-muted-foreground">{filtered.length} coffees</span>
+        </div>
+        {isError ? <Button onClick={()=>refetch()}>Could not load coffee. Retry</Button> : isLoading ? (
           <p className="mt-12 text-center text-muted-foreground">Loading…</p>
         ) : (
           <>
@@ -81,7 +90,7 @@ function FilterChip({ label, active, onClick }: { label: string; active: boolean
   return (
     <Button
       type="button"
-      variant={active ? "default" : "outline"}
+      aria-pressed={active} variant={active ? "default" : "outline"}
       size="sm"
       onClick={onClick}
       className={active ? "bg-espresso text-cream hover:bg-espresso/90" : ""}
