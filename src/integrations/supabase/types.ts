@@ -6,6 +6,10 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[]
 
+type BlogPost = {
+  id:string; title:string; slug:string; author:string; excerpt:string; body:string;
+  cover:string; alt:string; related:string; published:boolean; published_at:string|null; updated_at:string
+}
 export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
@@ -14,6 +18,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      blog_posts: {
+        Row: BlogPost
+        Insert: Partial<BlogPost> & {title:string;slug:string}
+        Update: Partial<BlogPost>
+        Relationships: []
+      }
       settings_history: {
         Row: { id: number; actor: string|null; fields: string[]; changed_at: string }
         Insert: never
@@ -437,6 +447,13 @@ export type Database = {
       }
       wholesale_inquiries: {
         Row: {
+          location: string | null
+          business_type: string | null
+          preferred_contact: string | null
+          request_kind: string | null
+          stage: string
+          lead_id: string
+          first_contact_at: string | null
           owner_name: string | null
           follow_up: string | null
           outcome: string | null
@@ -451,6 +468,13 @@ export type Database = {
           status: Database["public"]["Enums"]["inquiry_status"]
         }
         Insert: {
+          location?: string | null
+          business_type?: string | null
+          preferred_contact?: string | null
+          request_kind?: string | null
+          stage?: string
+          lead_id?: string
+          first_contact_at?: string | null
           owner_name?: string | null
           follow_up?: string | null
           outcome?: string | null
@@ -465,6 +489,13 @@ export type Database = {
           status?: Database["public"]["Enums"]["inquiry_status"]
         }
         Update: {
+          location?: string | null
+          business_type?: string | null
+          preferred_contact?: string | null
+          request_kind?: string | null
+          stage?: string
+          lead_id?: string
+          first_contact_at?: string | null
           owner_name?: string | null
           follow_up?: string | null
           outcome?: string | null

@@ -1,6 +1,17 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
+    {
+      "source": "/blog",
+      "destination": "/api/journal"
+    },
+    {
+      "source": "/blog/:slug",
+      "destination": "/api/journal?slug=:slug"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/journal?map=1"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"

@@ -1,3 +1,4 @@
+import BlogEditor from "@/components/BlogEditor";
 import type { Json, Tables } from "@/integrations/supabase/types";
 import RoasteryHero from "@/components/RoasteryHero";
 import ProductImage from "@/components/ProductImage";
@@ -54,7 +55,9 @@ export default function Admin() {
             <TabsTrigger value="branding">Branding</TabsTrigger>
             <TabsTrigger value="coupons">Coupons</TabsTrigger>
             <TabsTrigger value="settings">Settings</TabsTrigger>
+            <TabsTrigger value="blog">Blog</TabsTrigger>
           </TabsList>
+          <TabsContent value="blog" className="mt-6"><BlogEditor /></TabsContent>
           <TabsContent value="orders" className="mt-6"><OrdersTab /></TabsContent>
           <TabsContent value="inquiries" className="mt-6"><InquiriesTab /></TabsContent>
           <TabsContent value="products" className="mt-6"><ProductsTab /></TabsContent>
@@ -205,14 +208,19 @@ function InquiriesTab() {
 
   return (
     <div className="space-y-3">
-      {inquiries.map((i) => (
+      {Array.from(new Set(inquiries.map(x=>x.lead_id))).map(key => {
+        const history = inquiries.filter(x=>x.lead_id===key);
+        const i = history.find(x=>x.id===key) ?? history[history.length-1];
+        const last = history[0];
+        return (
         <div key={i.id} className="rounded-lg border border-border bg-background p-4">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="font-serif text-lg">{i.business}</div>
-              <div className="text-sm text-muted-foreground">{i.name} · {i.phone}</div>
-              <div className="mt-2 text-sm"><span className="text-muted-foreground">Monthly:</span> {i.monthly_demand}</div>
-              {i.notes && <div className="mt-2 text-xs italic text-muted-foreground">"{i.notes}"</div>}
+              <div className="text-sm text-muted-foreground">{last.name} · {last.phone} · {last.preferred_contact}
+              </div><div className="text-sm">{last.business_type} · {last.location} · {last.request_kind}</div>
+              <div className="mt-2 text-sm"><span className="text-muted-foreground">Monthly:</span> {last.monthly_demand}</div>
+              {last.notes && <div className="mt-2 text-xs italic text-muted-foreground">"{last.notes}"</div>}
               <div className="mt-2 text-xs text-muted-foreground">{new Date(i.created_at).toLocaleString()}</div>
             </div>
             <div className="flex flex-col gap-2">
@@ -221,22 +229,24 @@ function InquiriesTab() {
               ))}
             </div>
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">{inquiries.filter(other=>other.phone.replace(/\D/g,"")===i.phone.replace(/\D/g,"")).length} inquiries with this phone number</p>
-          <form key={[i.owner_name,i.follow_up,i.sample_status,i.outcome].join("|")} className="mt-4 grid gap-3 text-sm md:grid-cols-4" onSubmit={async e=>{
+          <details className="mt-3 text-sm"><summary className="cursor-pointer">{history.length} requests · Original reference {key.slice(0,8).toUpperCase()}</summary>
+          {history.map(x=><p key={x.id} className="mt-2 border-t pt-2">{new Date(x.created_at).toLocaleString()} · {x.name} · {x.phone} · {x.preferred_contact} · {x.request_kind} · {x.monthly_demand} · {x.notes}<small className="block break-all">{x.id}</small></p>)}</details>
+          <form key={[i.owner_name,i.follow_up,i.sample_status,i.stage,i.outcome].join("|")} className="mt-4 grid gap-3 text-sm md:grid-cols-4" onSubmit={async e=>{
             e.preventDefault();
             const values = new FormData(e.currentTarget);
-            const {error}=await supabase.from("wholesale_inquiries").update({owner_name:String(values.get("owner")),follow_up:String(values.get("date"))||null,sample_status:String(values.get("sample")),outcome:String(values.get("outcome"))}).eq("id",i.id);
+            const {error}=await supabase.from("wholesale_inquiries").update({stage:String(values.get("stage")),owner_name:String(values.get("owner")),follow_up:String(values.get("date"))||null,sample_status:String(values.get("sample")),outcome:String(values.get("outcome"))}).eq("id",i.id);
             toast({title:error?error.message:"Follow-up saved"});
             void qc.invalidateQueries({queryKey:["admin-inquiries"]});
           }}>
             <label>Owner<Input name="owner" defaultValue={i.owner_name??""}/></label>
             <label>Next follow-up<Input type="date" name="date" defaultValue={i.follow_up??""}/></label>
             <label>Sample<select name="sample" className="block h-10 w-full rounded-md border px-2" defaultValue={i.sample_status??"Not requested"}>{["Not requested","Requested","Sent","Tasted"].map(v=><option key={v}>{v}</option>)}</select></label>
+            <label>Lead stage<select name="stage" defaultValue={i.stage} className="block h-10 w-full rounded border px-2">{["Inquiry","Sample","Tasting","Quote","First order","Repeat order"].map(s=><option key={s}>{s}</option>)}</select></label>
             <label>Outcome<Input name="outcome" defaultValue={i.outcome??""}/></label>
             <Button type="submit">Save follow-up</Button>
           </form>
         </div>
-      ))}
+      );})}
     </div>
   );
 }

@@ -52,6 +52,7 @@ export default function Footer() {
         <div>
           <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Visit</div>
           <ul className="mt-3 space-y-2 text-sm">
+            <li><a href="/blog" className="hover:text-accent">Coffee blog</a></li>
             <li><Link to="/story" className="hover:text-accent">Our story</Link></li>
             <li><Link to="/wholesale" className="hover:text-accent">Wholesale</Link></li>
             <li><a href="/#contact" className="hover:text-accent">Contact</a></li>

@@ -11,7 +11,7 @@ interface SEOProps {
 }
 
 const SITE_NAME = "Masto Artisan Roastery";
-const SITE_URL = typeof window !== "undefined" ? window.location.origin : "";
+const SITE_URL = "https://mastoportal.vercel.app";
 
 export default function SEO({
   title,
@@ -30,7 +30,7 @@ export default function SEO({
     : typeof window !== "undefined"
       ? window.location.href
       : SITE_URL;
-  const ogImage = image || `${SITE_URL}/og-image.jpg`;
+  const ogImage = image || `${SITE_URL}/masto-roastery.webp`;
   const jsonLdArr = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 
   return (

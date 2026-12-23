@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 
 const navItems = [
   { to: "/shop", label: "Shop" },
+  { to: "/blog", label: "Blog" },
   { to: "/story", label: "Story" },
   { to: "/wholesale", label: "For Business" },
   { to: "/#contact", label: "Contact" },
@@ -31,11 +32,11 @@ export default function Header() {
           )}
         </Link>
 
-        <nav className="hidden items-center gap-8 md:flex">
+        <nav className="hidden items-center gap-4 md:flex">
           {navItems.map((n) => (
             <NavLink
               key={n.to}
-              to={n.to}
+              to={n.to} reloadDocument={n.to === "/blog"}
               className={({ isActive }) =>
                 cn(
                   "text-sm font-medium text-foreground/75 transition-colors hover:text-foreground",
@@ -85,7 +86,7 @@ export default function Header() {
             {navItems.map((n) => (
               <Link
                 key={n.to}
-                to={n.to}
+                to={n.to} reloadDocument={n.to === "/blog"}
                 onClick={() => setOpen(false)}
                 className="py-3 text-sm font-medium"
               >

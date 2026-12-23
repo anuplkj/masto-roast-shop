@@ -6,4 +6,4 @@ Disallow: /checkout
 Disallow: /cart
 Disallow: /order/
 
-Sitemap: https://brew-bold-cart.lovable.app/sitemap.xml
+Sitemap: https://mastoportal.vercel.app/sitemap.xml

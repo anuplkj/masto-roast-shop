@@ -21,6 +21,10 @@ const schema = z.object({
   business: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(7).max(20),
   monthly_demand: z.string().trim().min(1).max(60),
+  location: z.string().trim().min(2).max(120),
+  business_type: z.string().min(1),
+  preferred_contact: z.string().min(1),
+  request_kind: z.string().min(1),
   notes: z.string().trim().max(500).optional(),
 });
 type FormValues = z.infer<typeof schema>;
@@ -35,13 +39,13 @@ export default function Wholesale() {
     setSubmitting(true);
     try {
       const { error } = await supabase.from("wholesale_inquiries").insert({
-        name: v.name, business: v.business, phone: v.phone,
+        location:v.location, business_type:v.business_type, preferred_contact:v.preferred_contact, request_kind:v.request_kind, name: v.name, business: v.business, phone: v.phone,
         monthly_demand: v.monthly_demand, notes: v.notes || null,
       });
       if (error) throw error;
       setSubmitted(true);
       reset();
-      toast({ title: "Inquiry sent", description: "We'll be in touch within a day." });
+      toast({ title: "Inquiry sent", description: "Your request has reached Masto." });
     } catch (e: any) {
       toast({ title: "Could not send", description: e?.message ?? "Try again", variant: "destructive" });
     } finally {
@@ -55,16 +59,16 @@ export default function Wholesale() {
     <div className="min-h-screen bg-background">
       <SEO
         title="Wholesale Coffee Supplier in Nepal — Cafés & Restaurants"
-        description="Reliable wholesale specialty coffee for cafés, restaurants & offices in Nepal. Bespoke blends, barista training, weekly delivery from Masto Artisan Roastery."
+        description="Reliable wholesale specialty coffee for cafés, restaurants & offices in Nepal. Request coffee samples and business pricing from Masto Artisan Roastery."
         canonical="/wholesale"
       />
       <Header />
       <section className="bg-espresso py-16 text-cream md:py-24">
         <div className="container">
           <div className="text-xs font-semibold uppercase tracking-[0.2em] text-terracotta">Wholesale</div>
-          <h1 className="mt-2 font-serif text-4xl md:text-5xl">For cafés, restaurants & offices</h1>
+          <h1 className="mt-2 font-serif text-4xl md:text-5xl">Coffee for cafés, hotels & restaurants</h1>
           <p className="mt-5 max-w-2xl text-cream/75">
-            We supply specialty coffee to partners across Nepal — bespoke blends, barista training, consistent quality, and reliable weekly delivery.
+            Tell us how you serve coffee and how much you brew. Request a sample, business pricing or both.
           </p>
           {wa && (
             <Button asChild size="lg" className="mt-8 bg-terracotta text-cream hover:bg-terracotta/90">
@@ -80,10 +84,9 @@ export default function Wholesale() {
         <div>
           <h2 className="font-serif text-3xl text-espresso">What you get</h2>
           <ul className="mt-6 space-y-4 text-foreground/80">
-            <li><strong>Fresh roast schedule.</strong> Roasted to your weekly delivery — never sitting on a shelf.</li>
-            <li><strong>Bespoke blends.</strong> We can develop a signature espresso for your café.</li>
-            <li><strong>Barista training.</strong> Free dial-in support and on-site training for partner cafés.</li>
-            <li><strong>Wholesale pricing.</strong> Tiered pricing based on monthly volume.</li>
+            <li><strong>Choose a sample.</strong> Tell us what you serve, from espresso to milk drinks or filter coffee.</li>
+            <li><strong>Plan your supply.</strong> Share your location and monthly demand so we can discuss roasting and delivery.</li>
+            <li><strong>Get a quote.</strong> Ask about available blends, single origins and pricing for your volume.</li>
           </ul>
         </div>
         <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4 rounded-2xl border border-border/60 bg-card p-6 md:p-8">
@@ -109,6 +112,10 @@ export default function Wholesale() {
               <Input placeholder="e.g. 10kg / month" {...register("monthly_demand")} className="mt-1" />
               {errors.monthly_demand && <p className="mt-1 text-xs text-destructive">{errors.monthly_demand.message}</p>}
             </div>
+            <label className="text-sm">Location<Input required placeholder="Area and city" {...register("location")}/>{errors.location && <span>Enter your area and city</span>}</label>
+            <label className="text-sm">Business type<select className="block h-10 w-full rounded border bg-background px-2" required {...register("business_type")}><option value="">Choose…</option><option>Café</option><option>Hotel</option><option>Restaurant</option><option>Office</option><option>Other</option></select></label>
+            <label className="text-sm">Preferred contact<select className="block h-10 w-full rounded border bg-background px-2" required {...register("preferred_contact")}><option value="">Choose…</option><option>Phone</option><option>WhatsApp</option></select></label>
+            <label className="text-sm">Request<select className="block h-10 w-full rounded border bg-background px-2" required {...register("request_kind")}><option value="">Choose…</option><option>Pricing</option><option>Sample</option><option>Sample and pricing</option></select></label>
           </div>
           <div>
             <Label>Anything else? (optional)</Label>
