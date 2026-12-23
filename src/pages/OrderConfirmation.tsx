@@ -81,7 +81,7 @@ export default function OrderConfirmation() {
               <div className="mt-6 grid gap-2 text-sm">
                 <div><span className="text-muted-foreground">Delivering to: </span>{order.customer_name}, {order.customer_phone}</div>
                 <div className="text-muted-foreground">{order.customer_address}</div>
-                <div><span className="text-muted-foreground">Method: </span>{order.delivery === "pickup" ? "Local pickup" : "Home delivery"} · {order.payment === "cod" ? "Cash on Delivery" : "Bank Transfer"}</div>
+                <div><span className="text-muted-foreground">Method: </span>{order.delivery === "pickup" ? "Local pickup" : "Home delivery"} · {order.payment === "cod" ? (order.delivery === "pickup" ? "Cash at pickup" : "Cash on Delivery") : "Bank Transfer"}</div>
               </div>
 
               {order.status !== "cancelled" && order.payment === "bank" && settings?.bank_details && (

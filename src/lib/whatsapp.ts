@@ -36,6 +36,6 @@ export function orderToWhatsappText(order: WhatsAppOrderInput): string {
   lines.push(`*Total: Rs. ${order.total.toLocaleString("en-IN")}*`);
   lines.push("");
   lines.push(`Delivery: ${order.delivery === "pickup" ? "Local pickup" : "Home delivery"}`);
-  lines.push(`Payment: ${order.payment === "cod" ? "Cash on Delivery" : "Bank Transfer"}`);
+  lines.push(`Payment: ${order.payment === "cod" ? (order.delivery === "pickup" ? "Cash at pickup" : "Cash on Delivery") : "Bank Transfer"}`);
   return lines.join("\n");
 }

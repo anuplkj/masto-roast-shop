@@ -14,6 +14,7 @@ export default function Shop() {
   const [proc, setProc] = useState<string | null>(null);
 
   const active = products.filter(p=>p.active);
+  const ilamPair = active.length === 2 && active.every(p=>["ilam-washed","ilam-natural"].includes(p.slug));
   const ROASTS = [...new Set(active.map(p=>p.roast).filter(Boolean))];
   const PROCESSES = [...new Set(active.map(p=>p.process).filter(Boolean))];
   const [brew,setBrew] = useState("");
@@ -28,7 +29,7 @@ export default function Shop() {
   return (
     <div className="min-h-screen bg-background">
       <SEO
-        title="Shop Coffee | Single Origins & Blends"
+        title="Shop Coffee | Masto Artisan Roastery"
         description="Compare roast, process and brewing recommendations. Choose your grind and bag size."
         canonical="/shop"
         jsonLd={{
@@ -41,14 +42,14 @@ export default function Shop() {
         }}
       />
       <Header />
-      <section className="container py-12 md:py-16">
+      <section className={ilamPair ? "container max-w-5xl py-8 md:py-12" : "container py-8 md:py-12"}>
         <div className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Shop</div>
-        <h1 className="mt-2 font-serif text-4xl text-espresso md:text-5xl">Find your coffee</h1>
+        <h1 className="mt-2 font-serif text-4xl text-espresso md:text-5xl">{ilamPair ? "Ilam, two ways" : "Find your coffee"}</h1>
         <p className="mt-3 max-w-xl text-muted-foreground">
-          Choose a brew method or explore by roast and process.
+          {ilamPair ? "Choose Washed for sweet orange and honey, or Natural for red berries and ripe plum." : "Choose a brew method or explore by roast and process."}
         </p>
 
-        <div className="mt-8 flex flex-wrap items-center gap-2">
+        {!ilamPair && <><div className="mt-8 flex flex-wrap items-center gap-2">
           <span className="text-xs uppercase tracking-wider text-muted-foreground">Roast:</span>
           <FilterChip label="All" active={!roast} onClick={() => setRoast(null)} />
           {ROASTS.map((r) => (
@@ -67,14 +68,15 @@ export default function Shop() {
           <button className="underline" onClick={()=>{setBrew("");setProc(null);setRoast(null);setAvailable(false)}}>Clear filters</button>
           <span role="status" className="text-muted-foreground">{filtered.length} coffees</span>
         </div>
+        </>}
         {isError ? <Button onClick={()=>refetch()}>Could not load coffee. Retry</Button> : isLoading ? (
           <p className="mt-12 text-center text-muted-foreground">Loading…</p>
         ) : (
           <>
-            <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {filtered.map((p) => <ProductCard key={p.id} product={p} />)}
+            <div className={"mt-6 grid gap-6 sm:grid-cols-2 " + (ilamPair ? "max-w-4xl" : "lg:grid-cols-3")}>
+              {(ilamPair ? active : filtered).map((p) => <ProductCard key={p.id} product={p} />)}
             </div>
-            {filtered.length === 0 && (
+            {!ilamPair && filtered.length === 0 && (
               <p className="mt-12 text-center text-muted-foreground">No coffees match those filters.</p>
             )}
           </>

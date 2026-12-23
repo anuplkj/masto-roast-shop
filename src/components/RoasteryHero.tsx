@@ -11,7 +11,7 @@ export default function RoasteryHero({ settings, preview=false }: { settings?: P
       <div className="hero-copy">
         <div className="hero-place"><span /> Hattiban, Lalitpur · Nepal</div>
         <Title>{settings?.headline || "Small batches.\nDistinct coffees."}</Title>
-        <p>{settings?.supporting_text || "Explore Nepali single origins and espresso blends, roasted in Hattiban for home brewers and cafés."}</p>
+        <p>{settings?.supporting_text || "Explore Nepali specialty coffee, roasted in Hattiban for home brewers and cafés."}</p>
         <div className="hero-links">
           {preview ? <><span>{shop}</span><span>{business}</span></> : <>
             <Link to="/shop">{shop}<ArrowUpRight size={17}/></Link>

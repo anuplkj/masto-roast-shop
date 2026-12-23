@@ -59,7 +59,7 @@ export default function Index() {
             View all coffee →
           </Link>
         </div>
-        <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className={"mt-10 grid gap-6 sm:grid-cols-2 " + (featured.length===2 ? "mx-auto max-w-4xl" : "lg:grid-cols-3")}>
           {featured.map((p) => <ProductCard key={p.id} product={p} />)}
         </div>
       </section>

@@ -185,7 +185,7 @@ export default function Checkout() {
 
   return (
     <div className="min-h-screen bg-background">
-      <SEO title="Checkout" description="Complete your Masto coffee order — Cash on Delivery or bank transfer in NPR." canonical="/checkout" noindex />
+      <SEO title="Checkout" description="Complete your Masto coffee order — Choose delivery or local pickup." canonical="/checkout" noindex />
       <Header />
       <section className="container py-12">
         <h1 className="font-serif text-4xl text-espresso">Checkout</h1>
@@ -208,14 +208,14 @@ export default function Checkout() {
 
             <Card title="Delivery">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Radio label="Home delivery" sub={`${formatNPR(flat)} · free over ${formatNPR(threshold)}`} {...register("delivery")} value="delivery" />
+                <Radio label="Home delivery" sub={`${formatNPR(flat)} · free from ${formatNPR(threshold)}`} {...register("delivery")} value="delivery" />
                 <Radio label="Local pickup" sub={settings?.pickup_address ?? "Roastery pickup"} {...register("delivery")} value="pickup" />
               </div>
             </Card>
 
             <Card title="Payment">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Radio label="Cash on Delivery" sub="Pay when your order arrives" {...register("payment")} value="cod" />
+                <Radio label={delivery === "pickup" ? "Cash at pickup" : "Cash on Delivery"} sub={delivery === "pickup" ? "Pay when you collect your coffee" : "Pay when your order arrives"} {...register("payment")} value="cod" />
                 {settings?.bank_transfer_enabled !== false && (
                   <Radio label="Bank Transfer" sub="Manual transfer instructions" {...register("payment")} value="bank" />
                 )}
