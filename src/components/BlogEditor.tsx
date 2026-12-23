@@ -1,3 +1,4 @@
+import ArticleEditor from "./ArticleEditor";
 import {useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {supabase} from "@/integrations/supabase/client";
@@ -32,6 +33,7 @@ export default function BlogEditor(){
   set(post);mark(false);show(false);say("");
  }
  async function save(live:boolean){
+  if(p.body.length>60000)return say("Article too long to save. Shorten the text or simplify formatting.");
   if(!p.title.trim()||!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.slug))return say("Enter a title and a lowercase address using letters, numbers and hyphens.");
   if(live&&(!p.author.trim()||!p.excerpt.trim()||!p.body.trim()||(p.cover&&!p.alt.trim())))return say("Add an author, excerpt, article and image description for any cover.");
   if(p.published&&!live&&!window.confirm("Unpublish this article and save it as a private draft?"))return;
@@ -62,7 +64,7 @@ export default function BlogEditor(){
     <label>Address after /blog/<Input maxLength={120} value={p.slug} onChange={e=>edit({slug:e.target.value})}/></label>
     <label>Author<Input value={p.author} onChange={e=>edit({author:e.target.value})}/></label>
     <label>Excerpt and search description<Textarea maxLength={320} value={p.excerpt} onChange={e=>edit({excerpt:e.target.value})}/></label>
-    <label>Article · Start headings with ## followed by a space<Textarea rows={14} maxLength={60000} value={p.body} onChange={e=>edit({body:e.target.value})}/></label>
+    <ArticleEditor value={p.body} disabled={busy} onChange={body=>edit({body})}/>
     <label>Cover image · Uploads have public URLs even for drafts
     <Input type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{
      const file=e.target.files?.[0];if(!file)return;
