@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
+import { customerDestination, googleEnabled, googleOptions } from "@/lib/customerLogin";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import SEO from "@/components/SEO";
@@ -14,7 +14,38 @@ import { toast } from "@/hooks/use-toast";
 export default function Login() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const redirect = params.get("redirect") || "/account";
+  const redirect = customerDestination(params.get("redirect"));
+  const [available, setAvailable] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [googleError, setGoogleError] = useState(() => {
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    return params.has("error") || fragment.has("error") || fragment.has("error_code");
+  });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void googleEnabled(controller.signal).then(enabled => {
+      if (!controller.signal.aborted) setAvailable(enabled);
+    });
+    const reset = () => setConnecting(false);
+    window.addEventListener("pageshow",reset);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if ((event === "INITIAL_SESSION" || event === "SIGNED_IN") && session?.user) {
+        let target = redirect;
+        try {
+          const pending = sessionStorage.getItem("shop-google-return");
+          if (pending && session.user.app_metadata?.provider === "google") target = customerDestination(pending);
+          sessionStorage.removeItem("shop-google-return");
+        } catch { /* Fall back to the current customer route. */ }
+        navigate(target, { replace:true });
+      }
+    });
+    return () => {
+      controller.abort();
+      subscription.unsubscribe();
+      window.removeEventListener("pageshow",reset);
+    };
+  }, [navigate, redirect]);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,8 +58,8 @@ export default function Login() {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
       navigate(redirect);
-    } catch (err: any) {
-      toast({ title: "Sign in failed", description: err?.message ?? "Try again", variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Sign in failed", description: err instanceof Error ? err.message : "Try again", variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -44,23 +75,24 @@ export default function Login() {
       });
       if (error) throw error;
       toast({ title: "Account created", description: "Check your email to confirm your account." });
-    } catch (err: any) {
-      toast({ title: "Sign up failed", description: err?.message ?? "Try again", variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Sign up failed", description: err instanceof Error ? err.message : "Try again", variant: "destructive" });
     } finally {
       setLoading(false);
     }
   };
 
   const google = async () => {
-    setLoading(true);
-    const result = await lovable.auth.signInWithOAuth("google", { redirect_uri: `${window.location.origin}${redirect}` });
-    if (result.error) {
-      toast({ title: "Google sign in failed", description: String((result.error as any)?.message ?? result.error), variant: "destructive" });
-      setLoading(false);
-      return;
+    setConnecting(true);
+    setGoogleError(false);
+    try {
+      try { sessionStorage.setItem("shop-google-return", redirect); } catch { /* Account is the default. */ }
+      const { error } = await supabase.auth.signInWithOAuth(googleOptions(window.location.origin));
+      if (error) throw error;
+    } catch {
+      setGoogleError(true);
+      setConnecting(false);
     }
-    if (result.redirected) return;
-    navigate(redirect);
   };
 
   return (
@@ -71,6 +103,20 @@ export default function Login() {
         <div className="rounded-2xl border border-border/60 bg-card p-8 shadow-card">
           <h1 className="font-serif text-3xl text-espresso">Welcome</h1>
           <p className="mt-1 text-sm text-muted-foreground">Sign in to track your orders.</p>
+
+          {googleError && <p role="alert" className="mt-4 text-sm text-destructive">Google sign-in didn’t finish. Try again or use your email and password.</p>}
+          {available && <>
+            <Button type="button" variant="outline" onClick={google} disabled={loading || connecting} className="mt-6 h-12 w-full gap-3 bg-white text-espresso">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09z"/>
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.99.66-2.25 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/>
+                <path fill="#FBBC05" d="M5.84 14.11a6.6 6.6 0 0 1 0-4.22V7.05H2.18a11 11 0 0 0 0 9.9z"/>
+                <path fill="#EA4335" d="M12 5.36c1.62 0 3.06.56 4.2 1.64l3.15-3.15A10.6 10.6 0 0 0 12 1a11 11 0 0 0-9.82 6.05l3.66 2.84C6.71 7.29 9.14 5.36 12 5.36z"/>
+              </svg>
+              {connecting ? "Connecting…" : "Continue with Google"}
+            </Button>
+            <div className="mt-5 flex items-center gap-3 text-xs text-muted-foreground"><div className="h-px flex-1 bg-border"/>or use email<div className="h-px flex-1 bg-border"/></div>
+          </>}
 
           <Tabs defaultValue="signin" className="mt-6">
             <TabsList className="grid w-full grid-cols-2">
@@ -111,13 +157,6 @@ export default function Login() {
             </TabsContent>
           </Tabs>
 
-          <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-wider text-muted-foreground">
-            <div className="h-px flex-1 bg-border" /> or <div className="h-px flex-1 bg-border" />
-          </div>
-
-          <Button type="button" variant="outline" onClick={google} disabled={loading} className="w-full">
-            Continue with Google
-          </Button>
 
           <Link to="/" className="mt-6 block text-center text-xs text-muted-foreground hover:text-foreground">← Back to site</Link>
         </div>
