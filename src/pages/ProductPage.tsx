@@ -1,3 +1,4 @@
+import { sampleCoffees } from "@/lib/sampleCoffees.js";
 import { grinds, reserved, type Grind } from "@/lib/grind";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -114,7 +115,8 @@ export default function ProductPage() {
         canonical={`/product/${product.slug}`}
         image={product.image_url ?? undefined}
         type="product"
-        jsonLd={[productJsonLd, breadcrumbJsonLd]}
+        noindex={sampleCoffees.has(product.slug)}
+        jsonLd={sampleCoffees.has(product.slug) ? undefined : [productJsonLd, breadcrumbJsonLd]}
       />
       <Header />
       <div className="container py-4">
