@@ -26,38 +26,49 @@ Deno.serve(async req => {
   if (test) {
     const admin=await db.from("user_roles").select("user_id").eq("user_id",actor).eq("role","admin").maybeSingle();
     if (!admin.data) return reply(403);
-    const key=Deno.env.get("RESEND_API_KEY"), from=Deno.env.get("MASTO_ORDER_FROM"), to=Deno.env.get("MASTO_TEST_INBOX");
-    if(!key || !from || !to) return reply(503);
-    const result=await fetch("https://api.resend.com/emails",{method:"POST",signal:AbortSignal.timeout(12000),
-      headers:{Authorization:"Bearer "+key,"Content-Type":"application/json","Idempotency-Key":"test-"+Math.floor(Date.now()/60000)},
-      body:JSON.stringify({from,to:[to],subject:"Masto staging notification",text:"Test only. No order was placed."})}).catch(()=>null);
-    return reply(result?.ok?200:503);
   }
-  const { data: attempt, error } = await db.rpc("claim_order_email", {
+  const attempt = test ? null : await db.rpc("claim_order_email", {
     p_id: id, p_key: body.key ?? null, p_actor: actor,
   });
-  if (error || !attempt) return reply(409);
+  if (!test && (attempt?.error || !attempt?.data)) return reply(409);
+
   let detail = "Email service unavailable";
   let accepted = false;
   try {
-    const key = Deno.env.get("RESEND_API_KEY");
-    const from = Deno.env.get("MASTO_ORDER_FROM");
-    const { data } = await db.from("settings").select("notification_email").eq("id",1).single();
-    if (!key || !from || !data?.notification_email) {
-      detail = "Configure sender, recipient and email service";
+    const key = Deno.env.get("RESEND_API_KEY")?.trim();
+    const from = Deno.env.get("MASTO_ORDER_FROM")?.trim();
+    const to = test ? Deno.env.get("MASTO_TEST_INBOX")?.trim()
+      : (await db.from("settings").select("notification_email").eq("id", 1).single()).data?.notification_email?.trim();
+    if (!key || !from || !to) {
+      detail = "Missing " + [!key && "Resend API key", !from && "sender address", !to && "notification inbox"].filter(Boolean).join(", ");
+    } else if (!/^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/.test(to)) {
+      detail = "Check the notification email in Settings";
     } else {
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST", signal: AbortSignal.timeout(12000),
-        headers: { Authorization: "Bearer " + key, "Content-Type": "application/json", "Idempotency-Key": "masto-order-" + id },
-        body: JSON.stringify({ from, to: [data.notification_email], subject: "Masto order " + id.slice(0,8).toUpperCase(),
-          text: "New webstore order " + id + ". Sign in to the Masto admin dashboard to review it." }),
-      });
-      accepted = res.ok;
-      detail = "Email provider returned " + res.status;
+      // Reserve before contacting Resend. Timeouts count too.
+      const slot = await db.rpc("reserve_shop_mail_slot");
+      if (slot.error || slot.data !== true) {
+        detail = slot.error ? "Email quota check unavailable" : "Shop email limit reached (80 in 24 hours). Retry later.";
+      } else {
+        const message = test
+          ? { subject: "Masto staging notification", text: "Test only. No order was placed." }
+          : { subject: "Masto order " + id.slice(0,8).toUpperCase(),
+              text: "New webstore order " + id + ". Sign in to the Masto admin dashboard to review it." };
+        const res = await fetch("https://api.resend.com/emails", {
+          method: "POST", signal: AbortSignal.timeout(12000),
+          headers: { Authorization: "Bearer " + key, "Content-Type": "application/json",
+            "Idempotency-Key": test ? "test-" + Math.floor(Date.now()/60000) : "masto-order-" + id },
+          body: JSON.stringify({ from, to: [to], ...message }),
+        });
+        accepted = res.ok;
+        detail = res.status === 429 ? "Resend rate or quota limit. Retry later."
+          : [401,403].includes(res.status) ? "Check Resend key and verified sender domain"
+          : "Email provider returned " + res.status;
+      }
     }
   } catch { detail = "Email delivery unconfirmed"; }
+  if (test) return reply(accepted ? 200 : 503);
   const result = await db.from("order_notifications").update({
     state: accepted ? "accepted" : "failed", detail: accepted ? null : detail, updated_at: new Date().toISOString(),
-  }).eq("order_id",id).eq("attempts",attempt);
+  }).eq("order_id",id).eq("attempts",attempt?.data);
   return reply(accepted && !result.error ? 200 : 503);
 });
