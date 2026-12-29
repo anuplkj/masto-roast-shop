@@ -1,3 +1,4 @@
+import { productErrors } from "@/lib/catalogueChecks";
 import BlogEditor from "@/components/BlogEditor";
 import type { Json, Tables } from "@/integrations/supabase/types";
 import RoasteryHero from "@/components/RoasteryHero";
@@ -314,15 +315,36 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
   const [p, setP] = useState(product);
   useEffect(() => setP(product), [product]);
 
-  const update = (patch: Partial<Product>) => setP({ ...p, ...patch });
+  const update = (patch: Partial<Product>) => setP(current => ({ ...current, ...patch }));
 
   const [preview,setPreview]=useState(false);
   const [saving,setSaving]=useState(false);
+  const [checked, setChecked] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const errors = productErrors(p);
+  const field = (key: string, label: string) => ({
+    id: p.id + "-" + key,
+    "aria-label": label,
+    "aria-invalid": Boolean(checked && errors[key]),
+    "aria-describedby": checked && errors[key] ? p.id + "-" + key + "-error" : undefined,
+  });
+  const hint = (key: string) => checked && errors[key] && (
+    <span className="mt-1 block text-sm text-destructive" id={p.id + "-" + key + "-error"}>{errors[key]}</span>
+  );
   const save = async () => {
+    setChecked(true);
+    const first = Object.keys(errors)[0];
+    if (first) {
+      const input = document.getElementById(p.id + "-" + first);
+      input?.focus();
+      input?.scrollIntoView({block: "center"});
+      return;
+    }
     setSaving(true);
     const {error}=await supabase.rpc("save_catalogue",{p_product:p as unknown as Json,p_before:product as unknown as Json});
     setSaving(false);
     if(error){toast({title:"No changes saved",description:error.message,variant:"destructive"});return;}
+    setChecked(false);
     toast({title:p.active?"Published":"Saved privately"});
     onChange();
   };
@@ -337,6 +359,7 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
   };
 
   const onUpload = async (file: File) => {
+    setUploading(true);
     try {
       const url = await uploadImage("product-images",file,p.id);
       update({image_url:url});
@@ -344,7 +367,7 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
 
     } catch (e: any) {
       toast({ title: "Upload failed", description: e?.message, variant: "destructive" });
-    }
+    } finally { setUploading(false); }
   };
 
   return (
@@ -369,33 +392,33 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
           <div className="mt-1 flex items-center gap-3">
             {p.image_url ? <img src={p.image_url} className="h-20 w-20 rounded object-cover" alt="" /> : <div className="h-20 w-20 rounded bg-secondary" />}
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm hover:bg-secondary">
-              <Upload className="h-4 w-4" /> Upload
-              <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && onUpload(e.target.files[0])} />
+              <Upload className="h-4 w-4" /> {uploading ? "Uploading…" : "Upload"}
+              <input disabled={uploading} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => e.target.files?.[0] && onUpload(e.target.files[0])} />
             </label>
             {p.image_url && <Button variant="outline" onClick={()=>update({image_url:null})}>Remove from draft</Button>}
           </div>
         </div>
-        <div><Label>Name</Label><Input value={p.name} onChange={(e) => update({ name: e.target.value })} className="mt-1" /></div>
-        <div><Label>Slug</Label><Input value={p.slug} onChange={(e) => update({ slug: e.target.value })} className="mt-1" /></div>
-        <div><Label>Roast</Label><Input value={p.roast ?? ""} onChange={(e) => update({ roast: e.target.value })} className="mt-1" /></div>
+        <div><Label>Name</Label><Input {...field("name", "Name")} value={p.name} onChange={(e) => update({ name: e.target.value })} className="mt-1 aria-[invalid=true]:border-destructive" />{hint("name")}</div>
+        <div><Label>Slug</Label><Input {...field("slug", "Slug")} value={p.slug} onChange={(e) => update({ slug: e.target.value })} className="mt-1 aria-[invalid=true]:border-destructive" />{hint("slug")}</div>
+        <div><Label>Roast</Label><Input {...field("roast", "Roast")} value={p.roast ?? ""} onChange={(e) => update({ roast: e.target.value })} className="mt-1 aria-[invalid=true]:border-destructive" />{hint("roast")}</div>
         <div><Label>Process</Label><Input value={p.process ?? ""} onChange={(e) => update({ process: e.target.value })} className="mt-1" /></div>
-        <div><Label>Origin</Label><Input value={p.origin ?? ""} onChange={(e) => update({ origin: e.target.value })} className="mt-1" /></div>
+        <div><Label>Origin</Label><Input {...field("origin", "Origin")} value={p.origin ?? ""} onChange={(e) => update({ origin: e.target.value })} className="mt-1 aria-[invalid=true]:border-destructive" />{hint("origin")}</div>
         <div><Label>Short note</Label><Input value={p.short_note ?? ""} onChange={(e) => update({ short_note: e.target.value })} className="mt-1" /></div>
-        <label className="text-sm">Dispatch estimate<Input placeholder="Enter confirmed timing" value={p.dispatch_note??""} onChange={e=>update({dispatch_note:e.target.value})} /></label>
+        <label className="text-sm">Dispatch estimate<Input {...field("dispatch_note", "Dispatch estimate")} className="mt-1 aria-[invalid=true]:border-destructive" placeholder="Enter confirmed timing" value={p.dispatch_note??""} onChange={e=>update({dispatch_note:e.target.value})} />{hint("dispatch_note")}</label>
         <div className="md:col-span-2"><Label>Description</Label><Textarea rows={3} value={p.description ?? ""} onChange={(e) => update({ description: e.target.value })} className="mt-1" /></div>
         <div className="md:col-span-2"><Label>SEO description (meta tag, ~155 chars)</Label><Textarea rows={2} maxLength={200} value={p.seo_description ?? ""} onChange={(e) => update({ seo_description: e.target.value })} className="mt-1" /></div>
         <div><Label>Elevation (m)</Label><Input type="number" value={p.elevation_m ?? ""} onChange={(e) => update({ elevation_m: e.target.value ? Number(e.target.value) : null })} className="mt-1" /></div>
         <div><Label>Variety</Label><Input placeholder="e.g. Caturra, SL28" value={p.variety ?? ""} onChange={(e) => update({ variety: e.target.value })} className="mt-1" /></div>
         <div><Label>Harvest year</Label><Input type="number" value={p.harvest_year ?? ""} onChange={(e) => update({ harvest_year: e.target.value ? Number(e.target.value) : null })} className="mt-1" /></div>
-        <div className="md:col-span-2"><Label>Flavor notes (comma separated)</Label><Input key={product.updated_at} defaultValue={p.flavor_notes.join(", ")} onBlur={(e) => update({ flavor_notes: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} className="mt-1" /></div>
-        <div className="md:col-span-2"><Label>Brew recommendations (comma separated)</Label><Input key={product.updated_at} defaultValue={p.brew_recommendations.join(", ")} onBlur={(e) => update({ brew_recommendations: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} className="mt-1" /></div>
+        <div className="md:col-span-2"><Label>Flavor notes (comma separated)</Label><Input {...field("flavor_notes", "Flavor notes")} key={product.updated_at} defaultValue={p.flavor_notes.join(", ")} onChange={(e) => update({ flavor_notes: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} className="mt-1 aria-[invalid=true]:border-destructive" />{hint("flavor_notes")}</div>
+        <div className="md:col-span-2"><Label>Brew recommendations (comma separated)</Label><Input {...field("brew_recommendations", "Brew recommendations")} key={product.updated_at} defaultValue={p.brew_recommendations.join(", ")} onChange={(e) => update({ brew_recommendations: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} className="mt-1 aria-[invalid=true]:border-destructive" />{hint("brew_recommendations")}</div>
         {WEIGHTS.map((w) => {
           const v = p.variants.find((x) => x.weight === w);
           if (!v) return null;
           return (
             <div key={w} className="grid grid-cols-2 gap-3">
-              <div><Label>{w} price (Rs.)</Label><Input type="number" value={v.price_npr} onChange={(e) => update({ variants: p.variants.map((x) => x.weight === w ? { ...x, price_npr: Number(e.target.value) || 0 } : x) })} className="mt-1" /></div>
-              <div><Label>{w} stock</Label><Input type="number" value={v.stock} onChange={(e) => update({ variants: p.variants.map((x) => x.weight === w ? { ...x, stock: Number(e.target.value) || 0 } : x) })} className="mt-1" /></div>
+              <div><Label>{w} price (Rs.)</Label><Input {...field(w + "-price", w + " price")} type="number" value={v.price_npr} onChange={(e) => update({ variants: p.variants.map((x) => x.weight === w ? { ...x, price_npr: Number(e.target.value) || 0 } : x) })} className="mt-1 aria-[invalid=true]:border-destructive" />{hint(w + "-price")}</div>
+              <div><Label>{w} stock</Label><Input {...field(w + "-stock", w + " stock")} type="number" value={v.stock} onChange={(e) => update({ variants: p.variants.map((x) => x.weight === w ? { ...x, stock: Number(e.target.value) || 0 } : x) })} className="mt-1 aria-[invalid=true]:border-destructive" />{hint(w + "-stock")}</div>
             </div>
           );
         })}
@@ -407,7 +430,7 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
         </div>
         {preview && <div className="md:col-span-2 rounded-xl border bg-card p-4 grid gap-5 sm:grid-cols-2"><ProductImage className="aspect-[5/3]" src={p.image_url} alt={p.name}/><div><h3 className="font-serif text-2xl">{p.name}</h3><p>{p.origin} · {p.roast} · {p.process}</p><p>{p.flavor_notes.join(" · ")}</p><p>{p.brew_recommendations.join(", ")}</p><p>{p.dispatch_note}</p>{p.variants.map(v=><p key={v.id}>{v.weight} · {formatNPR(v.price_npr)} · {v.stock} bags</p>)}</div></div>}
         <div className="flex justify-between gap-2 md:col-span-2">
-          <Button disabled={saving} onClick={save} className="bg-espresso text-cream hover:bg-espresso/90">Save changes</Button>
+          <Button disabled={saving || uploading} onClick={save} className="bg-espresso text-cream hover:bg-espresso/90">Save changes</Button>
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="outline" className="text-destructive"><Trash2 className="mr-2 h-4 w-4" /> Delete</Button>

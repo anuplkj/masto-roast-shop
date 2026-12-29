@@ -189,20 +189,21 @@ export default function Checkout() {
       <Header />
       <section className="container py-12">
         <h1 className="font-serif text-4xl text-espresso">Checkout</h1>
+        {!user && <p className="mt-2 text-sm text-muted-foreground">You can check out as a guest. Save the receipt shown after you order.</p>}
 
         <form onSubmit={handleSubmit(onSubmit)} className="mt-8 grid gap-10 lg:grid-cols-3">
           <div className="lg:col-span-2 space-y-8">
             <Card title="Your details">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Full name" error={errors.name?.message}>
-                  <Input {...register("name")} />
+                  <Input autoComplete="name" {...register("name")} />
                 </Field>
                 <Field label="Phone" error={errors.phone?.message}>
-                  <Input type="tel" {...register("phone")} />
+                  <Input type="tel" autoComplete="tel" inputMode="tel" {...register("phone")} />
                 </Field>
               </div>
               <Field label={delivery === "pickup" ? "Address (optional)" : "Address"} error={errors.address?.message}>
-                <Textarea rows={3} {...register("address")} placeholder="Street, area, city" />
+                <Textarea rows={3} autoComplete="street-address" {...register("address")} placeholder="Street, area, city" />
               </Field>
             </Card>
 

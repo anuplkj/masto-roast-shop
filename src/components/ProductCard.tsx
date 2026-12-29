@@ -17,5 +17,9 @@ export default function ProductCard({product:p}:{product: Product}) {
       <strong>{cheapest ? "From "+formatNPR(cheapest.price_npr)+" / "+cheapest.weight : "Out of stock"}</strong>
       <span>{bags.map(b=>b.weight).join(" · ")}</span>
     </div>
+    {cheapest && p.dispatch_note && <p className="mt-2 text-sm text-muted-foreground">Dispatch · {p.dispatch_note}</p>}
+    <span className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-espresso underline underline-offset-4">
+      {cheapest ? "Choose size and grind" : "View coffee"} →
+    </span>
   </Link>;
 }

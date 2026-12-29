@@ -1,3 +1,4 @@
+import { matchesCoffee } from "@/lib/catalogueChecks";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Header from "@/components/Header";
@@ -10,6 +11,7 @@ import { fetchProducts } from "@/lib/api";
 
 export default function Shop() {
   const { data: products = [], isLoading, isError, refetch } = useQuery({ queryKey: ["products"], queryFn: fetchProducts });
+  const [query, setQuery] = useState("");
   const [roast, setRoast] = useState<string | null>(null);
   const [proc, setProc] = useState<string | null>(null);
 
@@ -22,9 +24,9 @@ export default function Shop() {
   const methods = [...new Set(active.flatMap(p=>p.brew_recommendations))].sort();
   const filtered = useMemo(() => {
     return products
-      .filter((p) => p.active)
+      .filter((p) => p.active && matchesCoffee(p, query))
       .filter((p) => (!roast || p.roast === roast) && (!proc || p.process === proc) && (!brew || p.brew_recommendations.includes(brew)) && (!available || p.variants.some(v=>v.price_npr>0 && v.stock>0)));
-  }, [products, roast, proc, brew, available]);
+  }, [products, query, roast, proc, brew, available]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -49,7 +51,12 @@ export default function Shop() {
           {ilamPair ? "Choose Washed for sweet orange and honey, or Natural for red berries and ripe plum." : "Choose a brew method or explore by roast and process."}
         </p>
 
-        {!ilamPair && <><div className="mt-8 flex flex-wrap items-center gap-2">
+        <input type="search" aria-label="Search coffees" placeholder="Search coffee, tasting notes or brew method"
+          className="mt-6 min-h-11 w-full rounded-md border bg-card px-3 text-base sm:max-w-md"
+          value={query} onChange={event => setQuery(event.target.value)} />
+        <details open={!ilamPair} className="mt-3">
+          <summary className="cursor-pointer py-2 text-sm font-medium">Filters · {filtered.length} of {active.length} coffees</summary>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
           <span className="text-xs uppercase tracking-wider text-muted-foreground">Roast:</span>
           <FilterChip label="All" active={!roast} onClick={() => setRoast(null)} />
           {ROASTS.map((r) => (
@@ -65,19 +72,22 @@ export default function Shop() {
         <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
           <select aria-label="Brew method" className="rounded-md border bg-card p-2" value={brew} onChange={e=>setBrew(e.target.value)}><option value="">All brew methods</option>{methods.map(m=><option key={m}>{m}</option>)}</select>
           <label><input type="checkbox" checked={available} onChange={e=>setAvailable(e.target.checked)}/> In stock only</label>
-          <button className="underline" onClick={()=>{setBrew("");setProc(null);setRoast(null);setAvailable(false)}}>Clear filters</button>
+          <button className="underline" onClick={()=>{setQuery("");setBrew("");setProc(null);setRoast(null);setAvailable(false)}}>Clear filters</button>
           <span role="status" className="text-muted-foreground">{filtered.length} coffees</span>
         </div>
-        </>}
+        </details>
         {isError ? <Button onClick={()=>refetch()}>Could not load coffee. Retry</Button> : isLoading ? (
           <p className="mt-12 text-center text-muted-foreground">Loading…</p>
         ) : (
           <>
             <div className={"mt-6 grid gap-6 sm:grid-cols-2 " + (ilamPair ? "max-w-4xl" : "lg:grid-cols-3")}>
-              {(ilamPair ? active : filtered).map((p) => <ProductCard key={p.id} product={p} />)}
+              {filtered.map((p) => <ProductCard key={p.id} product={p} />)}
             </div>
-            {!ilamPair && filtered.length === 0 && (
-              <p className="mt-12 text-center text-muted-foreground">No coffees match those filters.</p>
+            {filtered.length === 0 && (
+              <div role="status" className="mt-8 text-center text-muted-foreground">
+                <p>No coffees match your search and filters.</p>
+                <Button variant="link" onClick={() => {setQuery("");setBrew("");setProc(null);setRoast(null);setAvailable(false)}}>Show all coffees</Button>
+              </div>
             )}
           </>
         )}
@@ -93,7 +103,7 @@ function FilterChip({ label, active, onClick }: { label: string; active: boolean
     <Button
       type="button"
       aria-pressed={active} variant={active ? "default" : "outline"}
-      size="sm"
+      size="default"
       onClick={onClick}
       className={active ? "bg-espresso text-cream hover:bg-espresso/90" : ""}
     >
