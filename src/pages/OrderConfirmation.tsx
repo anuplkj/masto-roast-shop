@@ -1,3 +1,4 @@
+import {stage,label,area,method} from "@/lib/fulfilment";
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -57,7 +58,7 @@ export default function OrderConfirmation() {
           <CheckCircle2 className="h-12 w-12 text-accent" strokeWidth={1.5} />
           <h1 className="mt-4 font-serif text-3xl text-espresso">{order.status === "cancelled" ? "Order cancelled" : "Thank you — order received"}</h1>
           <p className="mt-2 text-muted-foreground">
-            Order <span className="font-mono text-foreground">{(id ?? "").slice(0, 8).toUpperCase()}</span> · {order.status}{!user && " · Guest receipt available in this tab for 24 hours."}
+            Order <span className="font-mono text-foreground">{(id ?? "").slice(0, 8).toUpperCase()}</span> · {stage(order)} · Payment {label(order.payment_state)} <button type="button" className="underline" onClick={()=>refetch()}>Refresh status</button>{!user && " · Guest receipt available in this tab for 24 hours."}
           </p>
 
           {order && items.length > 0 && (
@@ -79,14 +80,16 @@ export default function OrderConfirmation() {
               </dl>
 
               <div className="mt-6 grid gap-2 text-sm">
-                <div><span className="text-muted-foreground">Delivering to: </span>{order.customer_name}, {order.customer_phone}</div>
-                <div className="text-muted-foreground">{order.customer_address}</div>
-                <div><span className="text-muted-foreground">Method: </span>{order.delivery === "pickup" ? "Local pickup" : "Home delivery"} · {order.payment === "cod" ? (order.delivery === "pickup" ? "Cash at pickup" : "Cash on Delivery") : "Bank Transfer"}</div>
+                <div><span className="text-muted-foreground">{order.delivery === "pickup" ? "Collecting customer · " : "Delivering to · "}</span>{order.customer_name}, {order.customer_phone}</div>
+                <div className="text-muted-foreground">{order.delivery === "pickup" ? settings?.pickup_address : order.customer_address}</div>
+                <div><span className="text-muted-foreground">Method: </span>{area(order)} · {method(order)}</div>
               </div>
 
-              {order.status !== "cancelled" && order.payment === "bank" && settings?.bank_details && (
+              {order.status !== "cancelled" && order.payment === "bank" && order.payment_state === "unpaid" && settings?.bank_transfer_enabled && settings.bank_details && (
                 <div className="mt-6 rounded-md bg-secondary p-4">
                   <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Bank transfer instructions</div>
+                  {settings.merchant_qr && <img src={settings.merchant_qr} alt="Merchant QR for bank transfer" className="mt-3 w-56 max-w-full" />}
+                  <p className="mt-2 text-sm">Check the merchant and pay {formatNPR(order.total)} once. Masto verifies transfers manually.</p>
                   <pre className="mt-2 whitespace-pre-wrap text-xs">{settings.bank_details}</pre>
                   <p className="mt-2 text-xs text-muted-foreground">Please use order ID <strong>{(id ?? "").slice(0, 8).toUpperCase()}</strong> as the reference.</p>
                 </div>

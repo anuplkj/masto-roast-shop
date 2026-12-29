@@ -136,6 +136,9 @@ export type Database = {
       }
       orders: {
         Row: {
+          packing_stage: string | null
+          payment_state: string
+          delivery_zone: string | null
           coupon_code: string | null
           created_at: string
           customer_address: string | null
@@ -153,6 +156,9 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          packing_stage?: string | null
+          payment_state?: string
+          delivery_zone?: string | null
           coupon_code?: string | null
           created_at?: string
           customer_address?: string | null
@@ -170,6 +176,9 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          packing_stage?: string | null
+          payment_state?: string
+          delivery_zone?: string | null
           coupon_code?: string | null
           created_at?: string
           customer_address?: string | null
@@ -318,6 +327,8 @@ export type Database = {
       }
       settings: {
         Row: {
+          merchant_qr: string | null
+          outside_rate: number | null
           hero_image: string | null
           headline: string | null
           supporting_text: string | null
@@ -341,6 +352,8 @@ export type Database = {
           wholesale_whatsapp: string | null
         }
         Insert: {
+          merchant_qr?: string | null
+          outside_rate?: number | null
           hero_image?: string | null
           headline?: string | null
           supporting_text?: string | null
@@ -364,6 +377,8 @@ export type Database = {
           wholesale_whatsapp?: string | null
         }
         Update: {
+          merchant_qr?: string | null
+          outside_rate?: number | null
           hero_image?: string | null
           headline?: string | null
           supporting_text?: string | null

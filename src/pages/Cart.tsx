@@ -16,7 +16,7 @@ export default function Cart() {
   const { items, update, remove, subtotal, loading, invalid, failed, productsById } = useCart();
   const { data: settings } = useSettings();
   const flat = settings?.shipping_flat_rate ?? 200;
-  const threshold = settings?.free_shipping_threshold ?? 3000;
+  const threshold = settings?.free_shipping_threshold ?? 5000;
   const shipping = subtotal === 0 ? 0 : subtotal >= threshold ? 0 : flat;
   const total = subtotal + shipping;
 
@@ -79,7 +79,7 @@ export default function Cart() {
               <h2 className="font-serif text-xl text-espresso">Order summary</h2>
               {invalid ? <p className="mt-4">Resolve the items marked above before checkout.</p> : <><dl className="mt-5 space-y-2 text-sm">
                 <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd>{formatNPR(subtotal)}</dd></div>
-                <div className="flex justify-between"><dt className="text-muted-foreground">Home delivery</dt><dd>{shipping === 0 ? "Free" : formatNPR(shipping)}</dd></div>
+                <div className="flex justify-between"><dt className="text-muted-foreground">{settings?.outside_rate != null ? "Delivery estimate (Valley)" : "Nationwide delivery"}</dt><dd>{shipping === 0 ? "Free" : formatNPR(shipping)}</dd></div>
                 {settings && !invalid && subtotal > 0 && threshold > 0 && flat > 0 && (
                   <div className="space-y-1 text-sm">
                     <dt className="sr-only">Free home delivery progress</dt>
@@ -91,7 +91,7 @@ export default function Cart() {
                   </div>
                 )}
                 <div className="mt-3 flex justify-between border-t border-border pt-3 text-base font-medium">
-                  <dt>Total</dt><dd>{formatNPR(total)}</dd>
+                  <dt>{settings?.outside_rate != null ? "Estimated total" : "Total"}</dt><dd>{formatNPR(total)}</dd>
                 </div>
               </dl>
               <p className="mt-3 text-sm text-muted-foreground">Choose local pickup at checkout for free collection{settings?.pickup_address ? " at "+settings.pickup_address : ""}.</p>

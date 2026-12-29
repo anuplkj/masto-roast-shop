@@ -1,3 +1,4 @@
+import {stage,label} from "@/lib/fulfilment";
 import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -85,7 +86,7 @@ export default function Account() {
                 <div className="text-right">
                   <div className="font-serif text-xl text-espresso">{formatNPR(o.total)}</div>
                   <span className="mt-1 inline-block rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium capitalize">
-                    {o.status}
+                    {stage(o)} · {label(o.payment_state)}
                   </span>
                 </div>
               </div>

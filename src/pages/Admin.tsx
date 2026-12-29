@@ -1,3 +1,4 @@
+import { area, label, method, printSlip, stage } from "@/lib/fulfilment";
 import { productErrors } from "@/lib/catalogueChecks";
 import BlogEditor from "@/components/BlogEditor";
 import type { Json, Tables } from "@/integrations/supabase/types";
@@ -108,9 +109,15 @@ function OrdersTab() {
     return () => { supabase.removeChannel(channel); };
   }, [qc, refetch]);
 
-  const setStatus = async (id: string, status: "new" | "confirmed" | "fulfilled" | "cancelled") => {
-    const { error } = await supabase.from("orders").update({ status }).eq("id", id).select("id").single();
-    if (error) toast({ title: "Status unchanged", description: error.message, variant: "destructive" });
+  const progress = async (o: Tables<"orders">, patch: Pick<Partial<Tables<"orders">>, "status" | "payment_state" | "packing_stage">) => {
+    if (patch.status === "cancelled" && !window.confirm("Cancel this order and restore the bags to stock? Check any returned goods first. Refunds must be handled separately.")) return;
+    if (patch.status === "fulfilled" && !window.confirm("Complete this order? This locks fulfilment and leaves payment unchanged.")) return;
+    if (patch.payment_state === "paid" && !window.confirm("Have you verified receipt of " + formatNPR(o.total) + "?")) return;
+    if (patch.payment_state === "refunded" && !window.confirm("Record an already completed refund? This does not transfer funds.")) return;
+    let request = supabase.from("orders").update(patch).eq("id",o.id).eq("status",o.status).eq("payment_state",o.payment_state);
+    request = o.packing_stage ? request.eq("packing_stage",o.packing_stage) : request.is("packing_stage",null);
+    const {error} = await request.select("id").single();
+    if (error) toast({title:"Order unchanged. Review the latest status.",description:error.message,variant:"destructive"});
     void qc.invalidateQueries({ queryKey: ["products"] });
     void qc.invalidateQueries({ queryKey: ["admin-products"] });
     qc.invalidateQueries({ queryKey: ["admin-orders"] });
@@ -127,7 +134,7 @@ function OrdersTab() {
       <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4">
         <label className="min-w-44 flex-1 text-sm">Search orders<Input type="search" placeholder="Reference, name or phone" value={term} onChange={e=>{setTerm(e.target.value);setPage(0)}} /></label>
         <label className="text-sm">Nepal date<Input type="date" value={day} onChange={e=>{setDay(e.target.value);setPage(0)}} /></label>
-        <label className="text-sm">Status<select className="block h-10 rounded-md border bg-background px-3" value={status} onChange={e=>{setFilter(e.target.value);setPage(0)}}><option value="">All statuses</option>{["new","confirmed","fulfilled","cancelled"].map(v=><option key={v}>{v}</option>)}</select></label>
+        <label className="text-sm">Status<select className="block h-10 rounded-md border bg-background px-3" value={status} onChange={e=>{setFilter(e.target.value);setPage(0)}}><option value="">All statuses</option>{["new","confirmed","packing","ready_for_pickup","dispatched","fulfilled","cancelled","payment:unverified","payment:unpaid","payment:pending_verification","payment:paid","payment:refunded"].map(v=><option key={v} value={v}>{label(v.replace("payment:", "Payment · "))}</option>)}</select></label>
         <Button variant="outline" onClick={()=>{setTerm("");setDay("");setFilter("");setPage(0)}}>Clear</Button>
       </div>
       {isError ? <Button onClick={()=>refetch()}>Orders unavailable. Retry</Button> : isLoading ? <p>Loading orders…</p> :
@@ -138,14 +145,14 @@ function OrdersTab() {
       {!isLoading && !isError && !orders.length && <p>{term||day||status?"No matching orders.":"No orders yet."}</p>}
       {orders.map((o) => (
         <details key={o.id} className="rounded-lg border border-border bg-background p-4">
-          <summary className="flex cursor-pointer items-center justify-between gap-4">
+          <summary className="flex flex-wrap cursor-pointer items-center justify-between gap-4">
             <div>
               <div className="font-mono text-sm">{o.id.slice(0, 8).toUpperCase()}</div>
               <div className="text-xs text-muted-foreground">{new Date(o.created_at).toLocaleString()} · {o.customer_name}</div>
             </div>
             <div className="flex items-center gap-3">
               <span className="font-medium">{formatNPR(o.total)}</span>
-              <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium">{o.status}</span>
+              <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium">{stage(o)} · {label(o.payment_state)}</span>
             </div>
           </summary>
           <div className="mt-4 grid gap-4 border-t border-border pt-4 md:grid-cols-2">
@@ -155,7 +162,8 @@ function OrdersTab() {
               <div className="text-sm">{o.customer_phone}</div>
               <div className="text-sm text-muted-foreground">{o.customer_address}</div>
               <div className="mt-3 text-xs text-muted-foreground">
-                {o.delivery === "pickup" ? "Local pickup" : "Home delivery"} · {o.payment === "cod" ? "COD" : "Bank transfer"}
+                {area(o)} · {method(o)}
+                <p>Delivery {formatNPR(o.shipping)} · Discount {formatNPR(o.discount)}</p>
               </div>
               {o.notes && <div className="mt-2 text-xs italic text-muted-foreground">"{o.notes}"</div>}
             </div>
@@ -175,10 +183,22 @@ function OrdersTab() {
             Admin email · {o.notification.state} · {o.notification.attempts} attempts {o.notification.detail}
             {o.notification.state !== "accepted" && o.status !== "cancelled" && <Button className="ml-3" size="sm" variant="outline" onClick={() => retryNotice(o.id)}>Retry email</Button>}
           </div>}
-          <div className="mt-4 flex flex-wrap gap-2">
-            {(["new", "confirmed", "fulfilled", "cancelled"] as const).map((s) => (
-              <Button key={s} size="sm" variant={o.status === s ? "default" : "outline"} disabled={o.status === s || ["cancelled","fulfilled"].includes(o.status)} onClick={() => setStatus(o.id, s)}>{s}</Button>
-            ))}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <strong className="text-sm">{stage(o)}</strong>
+            {o.status==="new" && <Button onClick={()=>progress(o,{status:"confirmed"})}>Confirm</Button>}
+            {o.status==="confirmed" && !o.packing_stage && <Button onClick={()=>progress(o,{packing_stage:"packing"})}>Start packing</Button>}
+            {o.packing_stage==="packing" && <Button onClick={()=>progress(o,{packing_stage:o.delivery==="pickup"?"ready_for_pickup":"dispatched"})}>{o.delivery==="pickup"?"Ready for pickup":"Mark dispatched"}</Button>}
+            {["ready_for_pickup","dispatched"].includes(o.packing_stage ?? "") && <Button onClick={()=>progress(o,{status:"fulfilled"})}>Mark fulfilled</Button>}
+            {["new","confirmed"].includes(o.status) && <Button variant="outline" onClick={()=>progress(o,{status:"cancelled"})}>Cancel order</Button>}
+            <Button variant="outline" onClick={()=>{if(!printSlip(o)) toast({title:"Allow pop-ups to print the packing slip"})}}>Print packing slip</Button>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <strong className="text-sm">Payment · {label(o.payment_state)}</strong>
+            {(o.payment_state==="paid" ? ["refunded"] : o.payment_state==="refunded" ? [] :
+              o.status==="cancelled" ? (o.payment_state==="unverified"?["unpaid","paid"]:["unpaid"]) :
+              ["unpaid","pending_verification","paid"]).filter(v=>v!==o.payment_state).map(v=>
+                <Button size="sm" variant="outline" key={v} onClick={()=>progress(o,{payment_state:v})}>{label(v)}</Button>)}
+            {o.status==="cancelled" && o.payment_state==="paid" && <span role="alert">Review refund before closing.</span>}
           </div>
         </details>
       ))}
@@ -657,11 +677,12 @@ function SettingsTab() {
     const validEmail=(v:string)=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
     if(!validPhone(s.whatsapp_number)||[s.wholesale_whatsapp,s.contact_phone].some(n=>n&&!validPhone(n)))return toast({title:"Check phone and WhatsApp numbers"});
     if(!validEmail(s.contact_email)||!validEmail(s.notification_email))return toast({title:"Check both email addresses"});
-    if([s.shipping_flat_rate,s.free_shipping_threshold].some(n=>!Number.isSafeInteger(n)||n<0))return toast({title:"Enter non-negative whole rupees"});
+    if([s.shipping_flat_rate,s.free_shipping_threshold,s.outside_rate??0].some(n=>!Number.isSafeInteger(n)||n<0))return toast({title:"Enter non-negative whole rupees"});
     if(!s.pickup_address?.trim()||(s.bank_transfer_enabled&&!s.bank_details.trim()))return toast({title:"Add a pickup address and any required bank details"});
     if([s.instagram_url,s.facebook_url].some(v=>v&&(!URL.canParse(v)||!v.startsWith("https://")))) return toast({title:"Use full HTTPS social links"});
     const { error } = await supabase.from("settings").update({
       whatsapp_number: s.whatsapp_number.replace(/\D/g,""), wholesale_whatsapp: s.wholesale_whatsapp?.replace(/\D/g,"")||null,
+      outside_rate: s.outside_rate ?? null, merchant_qr: s.merchant_qr || null,
       shipping_flat_rate: s.shipping_flat_rate, free_shipping_threshold: s.free_shipping_threshold,
       bank_details: s.bank_details, contact_email: s.contact_email, contact_phone: s.contact_phone,
       pickup_address: s.pickup_address, instagram_url: s.instagram_url, facebook_url: s.facebook_url,
@@ -680,7 +701,10 @@ function SettingsTab() {
       <div className="grid gap-3 sm:grid-cols-2">
         <div><Label>WhatsApp number (digits, with country code)</Label><Input value={s.whatsapp_number} onChange={(e) => setS({ ...s, whatsapp_number: e.target.value.replace(/\D/g, "") })} className="mt-1" /></div>
         <div><Label>Wholesale WhatsApp (optional)</Label><Input value={s.wholesale_whatsapp ?? ""} onChange={(e) => setS({ ...s, wholesale_whatsapp: e.target.value.replace(/\D/g, "") || null })} className="mt-1" /></div>
-        <div><Label>Flat shipping rate (Rs.)</Label><Input type="number" value={s.shipping_flat_rate} onChange={(e) => setS({ ...s, shipping_flat_rate: Number(e.target.value) || 0 })} className="mt-1" /></div>
+        <div><Label>{s.outside_rate == null ? "Nationwide delivery (Rs.)" : "Kathmandu Valley (Rs.)"}</Label><Input type="number" value={s.shipping_flat_rate} onChange={(e) => setS({ ...s, shipping_flat_rate: Number(e.target.value) || 0 })} className="mt-1" /></div>
+        <label className="text-sm">Outside Valley (Rs.) · leave blank for nationwide pricing
+          <Input type="number" min="0" max="100000" value={s.outside_rate??""} onChange={e=>setS({...s,outside_rate:e.target.value===""?null:Number(e.target.value)})}/>
+        </label>
         <div><Label>Free shipping threshold (Rs.)</Label><Input type="number" value={s.free_shipping_threshold} onChange={(e) => setS({ ...s, free_shipping_threshold: Number(e.target.value) || 0 })} className="mt-1" /></div>
         <div><Label>Contact phone</Label><Input value={s.contact_phone ?? ""} onChange={(e) => setS({ ...s, contact_phone: e.target.value })} className="mt-1" /></div>
         <div><Label>Contact email</Label><Input value={s.contact_email} onChange={(e) => setS({ ...s, contact_email: e.target.value })} className="mt-1" /></div>
@@ -688,6 +712,21 @@ function SettingsTab() {
         <div><Label>Pickup address</Label><Input value={s.pickup_address ?? ""} onChange={(e) => setS({ ...s, pickup_address: e.target.value })} className="mt-1" /></div>
         <div><Label>Instagram URL</Label><Input value={s.instagram_url ?? ""} onChange={(e) => setS({ ...s, instagram_url: e.target.value })} className="mt-1" /></div>
         <div><Label>Facebook URL</Label><Input value={s.facebook_url ?? ""} onChange={(e) => setS({ ...s, facebook_url: e.target.value })} className="mt-1" /></div>
+      </div>
+      <div className="space-y-2 text-sm">
+        <label>Merchant QR for manual bank transfers (optional PNG)
+          <input type="file" className="block max-w-full" accept="image/png" onChange={async e=>{
+            const file=e.target.files?.[0];
+            if(!file || file.type!=="image/png") return;
+            try {
+              const url=await uploadImage("branding",file,"merchant");
+              setS(old=>old?{...old,merchant_qr:url}:old);
+              toast({title:"Scan and verify the merchant before saving settings."});
+            } catch {toast({title:"QR upload failed",variant:"destructive"})}
+          }}/>
+        </label>
+        {s.merchant_qr && <><img src={s.merchant_qr} className="w-48" alt="Merchant QR preview"/><Button variant="outline" onClick={()=>setS({...s,merchant_qr:null})}>Remove QR</Button></>}
+        <p>Only upload a public merchant code. Customers can see it when bank transfer is enabled. Verify incoming funds manually.</p>
       </div>
       <div><Label>Bank transfer details</Label><Textarea value={s.bank_details} rows={5} onChange={(e) => setS({ ...s, bank_details: e.target.value })} className="mt-1 font-mono text-xs" /></div>
       <div className="flex items-center justify-between rounded-md border border-border bg-card p-4">

@@ -48,6 +48,8 @@ export interface Testimonial {
 }
 
 export interface Settings {
+  merchant_qr?: string | null;
+  outside_rate?: number | null;
   hero_image?: string; headline?: string; supporting_text?: string; shop_label?: string; business_label?: string;
   brand_name: string;
   logo_url: string | null;
@@ -130,7 +132,7 @@ export async function fetchAdminSettings(): Promise<Settings> {
     whatsapp_number: "9779800000000",
     wholesale_whatsapp: null,
     shipping_flat_rate: 200,
-    free_shipping_threshold: 3000,
+    free_shipping_threshold: 5000,
     bank_details: "",
     contact_email: "mastoartisanroastry@gmail.com",
     contact_phone: null,
@@ -138,7 +140,7 @@ export async function fetchAdminSettings(): Promise<Settings> {
     instagram_url: null,
     facebook_url: null,
     notification_email: "mastoartisanroastry@gmail.com",
-    bank_transfer_enabled: true,
+    bank_transfer_enabled: false,
   }) as Settings;
 }
 

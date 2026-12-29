@@ -75,8 +75,10 @@ export default function Checkout() {
   const payment = watch("payment");
   const couponCode = watch("coupon");
 
-  const flat = settings?.shipping_flat_rate ?? 200;
-  const threshold = settings?.free_shipping_threshold ?? 3000;
+  const [zone,setZone] = useState("");
+  const regional = settings?.outside_rate != null;
+  const flat = regional && zone === "outside" ? settings!.outside_rate! : settings?.shipping_flat_rate ?? 200;
+  const threshold = settings?.free_shipping_threshold ?? 5000;
 
   const shipping = useMemo(() => {
     if (delivery === "pickup" || subtotal === 0) return 0;
@@ -139,12 +141,13 @@ export default function Checkout() {
   const onSubmit = async (v: FormValues) => {
     if (import.meta.env.VITE_SAMPLE_CATALOGUE === "true") return;
     if (busy.current || loading || checkingUser || failed || invalid || !items.length || !settings) return;
+    if (regional && v.delivery === "delivery" && !zone) { toast({title:"Choose a delivery area"}); return; }
     busy.current = true;
     setSubmitting(true);
 
     try {
       const body = {
-        ...v, coupon: appliedCode ?? null, total,
+        ...v, ...(regional && v.delivery==="delivery" ? {zone} : {}), coupon: appliedCode ?? null, total,
         items: items.map(it => ({
           product_id: it.productId, weight: it.weight, grind: it.grind ?? "Whole beans", qty: it.qty,
           unit_price: productsById.get(it.productId)!.variants.find(x => x.weight === it.weight)!.price_npr,
@@ -209,7 +212,14 @@ export default function Checkout() {
 
             <Card title="Delivery">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Radio label="Home delivery" sub={`${formatNPR(flat)} · free from ${formatNPR(threshold)}`} {...register("delivery")} value="delivery" />
+                <Radio label={regional ? "Home delivery" : "Nationwide delivery"} sub={`${formatNPR(flat)} · free from ${formatNPR(threshold)} after discounts`} {...register("delivery")} value="delivery" />
+                {regional && delivery === "delivery" && <label className="block text-sm">Delivery area
+                  <select required className="mt-1 block w-full rounded border bg-background p-3" value={zone} onChange={e=>setZone(e.target.value)}>
+                    <option value="">Select an area</option>
+                    <option value="valley">Kathmandu Valley · {formatNPR(settings!.shipping_flat_rate)}</option>
+                    <option value="outside">Outside Valley · {formatNPR(settings!.outside_rate!)}</option>
+                  </select>
+                </label>}
                 <Radio label="Local pickup" sub={settings?.pickup_address ?? "Roastery pickup"} {...register("delivery")} value="pickup" />
               </div>
             </Card>
@@ -218,7 +228,7 @@ export default function Checkout() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <Radio label={delivery === "pickup" ? "Cash at pickup" : "Cash on Delivery"} sub={delivery === "pickup" ? "Pay when you collect your coffee" : "Pay when your order arrives"} {...register("payment")} value="cod" />
                 {settings?.bank_transfer_enabled !== false && (
-                  <Radio label="Bank Transfer" sub="Manual transfer instructions" {...register("payment")} value="bank" />
+                  <Radio label="Bank Transfer" sub="Manual transfer · pay after placing your order" {...register("payment")} value="bank" />
                 )}
               </div>
               {payment === "bank" && settings?.bank_transfer_enabled !== false && settings?.bank_details && (
