@@ -1,3 +1,5 @@
+import {WatchList} from "@/components/StockWatches";
+import {useSearchParams} from "react-router-dom";
 import { shopEvent } from "@/lib/shopEvent";
 import { sampleCoffees } from "@/lib/sampleCoffees.js";
 import { grinds, reserved, type Grind } from "@/lib/grind";
@@ -18,6 +20,8 @@ import { toast } from "@/hooks/use-toast";
 
 export default function ProductPage() {
   const { slug } = useParams();
+  const [params]=useSearchParams();
+  const requested=params.get("size");
   const { data: product, isLoading } = useQuery({
     queryKey: ["product", slug],
     queryFn: () => fetchProductBySlug(slug!),
@@ -40,9 +44,10 @@ export default function ProductPage() {
     if (product?.variants.length) {
       setQty(1); setGrind("Whole beans");
       const inStock = product.variants.find((v) => v.stock > 0);
-      setWeight((inStock ?? product.variants[0]).weight);
+      const chosen=product.variants.find(v=>v.weight===requested && v.stock>0 && v.price_npr>0);
+      setWeight((chosen ?? inStock ?? product.variants[0]).weight);
     }
-  }, [product]);
+  }, [product,requested]);
 
   const related = useMemo(() => {
     if (!product) return [];
@@ -185,6 +190,7 @@ export default function ProductPage() {
             <ShoppingBag className="mr-2 h-4 w-4" /> {outOfStock ? "Out of stock" : remaining<qty ? "Check quantity in cart" : `Add to cart — ${formatNPR(price * qty)}`}
           </Button>
 
+          <WatchList coffee={product}/>
           <div className="mt-3 flex flex-wrap justify-between gap-2 text-sm"><span>{product.dispatch_note || "Contact us to confirm dispatch timing."}</span><Link className="underline" to="/cart">View cart →</Link></div>
           <div className="mt-10 grid gap-6 border-t border-border/60 pt-8 sm:grid-cols-2">
             {product.roast && <DetailBlock title="Roast">{product.roast}</DetailBlock>}

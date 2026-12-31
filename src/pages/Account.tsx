@@ -1,3 +1,5 @@
+import {BuyAgain} from "@/components/Repeat";
+import {WatchList} from "@/components/StockWatches";
 import {stage,label} from "@/lib/fulfilment";
 import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -52,6 +54,7 @@ export default function Account() {
           </Button>
         </div>
 
+        <WatchList/>
         <div className="mt-8 space-y-3">
           {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
           {isError && <button onClick={() => refetch()}>Order history unavailable. Retry</button>}
@@ -64,8 +67,8 @@ export default function Account() {
             </div>
           )}
           {orders.map((o: any) => (
+            <article key={o.id}>
             <Link
-              key={o.id}
               to={`/order/${o.id}`}
               className="block rounded-xl border border-border/60 bg-card p-5 transition hover:border-espresso/40 hover:shadow-soft"
             >
@@ -91,6 +94,8 @@ export default function Account() {
                 </div>
               </div>
             </Link>
+            {!!o.items?.length && <BuyAgain items={o.items}/>}
+            </article>
           ))}
         </div>
       </section>

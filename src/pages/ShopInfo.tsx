@@ -30,6 +30,7 @@ export default function ShopInfo(){
         <h2 className="font-serif text-2xl">Privacy</h2>
         <p>We use your name, phone, delivery details and order history to prepare orders, arrange delivery and answer questions. If you request samples or business pricing, we use your business details and preferred contact method to follow up.</p>
         <p>Vercel hosts this shop. Supabase handles account access and stores order and inquiry records. The shop uses browser storage for your cart, sign-in and checkout recovery. Guest receipts are available in the same tab for 24 hours.</p>
+        <p>We use paid, fulfilled orders to review repeat purchases and coffee preferences. You can track sold-out bags in My Account. Remove a size there to stop tracking it. We show availability in your account without sending email.</p>
         <p>We count product views, additions to the cart and checkout starts by day. These counters contain no contact details or visitor identifiers. The shop skips these counters when your browser sends Do Not Track.</p>
         <p>If you choose WhatsApp, review the prepared message before sending it. For questions about your information or to request a correction or deletion, contact us above.</p>
       </section>

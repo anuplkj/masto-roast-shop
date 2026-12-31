@@ -1,3 +1,4 @@
+import {DiscoveryPack} from "@/components/Repeat";
 import { matchesCoffee } from "@/lib/catalogueChecks";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -83,6 +84,7 @@ export default function Shop() {
             <div className={"mt-6 grid gap-6 sm:grid-cols-2 " + (ilamPair ? "max-w-4xl" : "lg:grid-cols-3")}>
               {filtered.map((p) => <ProductCard key={p.id} product={p} />)}
             </div>
+            {!roast && !proc && !brew && !available && !query.trim() && <DiscoveryPack products={active}/>}
             {filtered.length === 0 && (
               <div role="status" className="mt-8 text-center text-muted-foreground">
                 <p>No coffees match your search and filters.</p>

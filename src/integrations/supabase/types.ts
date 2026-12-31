@@ -540,6 +540,9 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      watch_bag: { Args: { bag_id:string; watching:boolean }; Returns: undefined }
+      my_watches: { Args: Record<never, never>; Returns: Json }
+      shop_customers: { Args: { page_no:number; segment:string; term:string }; Returns: Json }
       shop_report: { Args: { days_back: number }; Returns: Json }
       shop_event: { Args: { event_name: string }; Returns: undefined }
       shop_inventory: { Args: { bag?: string | null; older_than?: number | null }; Returns: Json }

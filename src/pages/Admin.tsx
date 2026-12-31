@@ -1,3 +1,4 @@
+import Customers from "@/components/Customers";
 import Reports from "@/components/Reports";
 import Inventory from "@/components/Inventory";
 import { area, label, method, printSlip, stage } from "@/lib/fulfilment";
@@ -52,6 +53,7 @@ export default function Admin() {
         <Tabs defaultValue="orders">
           <TabsList className="h-auto flex-wrap justify-start gap-1">
             <TabsTrigger value="orders">Orders</TabsTrigger>
+            <TabsTrigger value="customers">Customers</TabsTrigger>
             <TabsTrigger value="reports">Reports</TabsTrigger>
             <TabsTrigger value="inquiries">Wholesale</TabsTrigger>
             <TabsTrigger value="products">Products</TabsTrigger>
@@ -63,6 +65,7 @@ export default function Admin() {
             <TabsTrigger value="settings">Settings</TabsTrigger>
             <TabsTrigger value="blog">Blog</TabsTrigger>
           </TabsList>
+          <TabsContent value="customers" className="mt-6"><Customers /></TabsContent>
           <TabsContent value="reports" className="mt-6"><Reports /></TabsContent>
           <TabsContent value="blog" className="mt-6"><BlogEditor /></TabsContent>
           <TabsContent value="orders" className="mt-6"><OrdersTab /></TabsContent>
