@@ -1,3 +1,4 @@
+import Reports from "@/components/Reports";
 import Inventory from "@/components/Inventory";
 import { area, label, method, printSlip, stage } from "@/lib/fulfilment";
 import { productErrors } from "@/lib/catalogueChecks";
@@ -51,6 +52,7 @@ export default function Admin() {
         <Tabs defaultValue="orders">
           <TabsList className="h-auto flex-wrap justify-start gap-1">
             <TabsTrigger value="orders">Orders</TabsTrigger>
+            <TabsTrigger value="reports">Reports</TabsTrigger>
             <TabsTrigger value="inquiries">Wholesale</TabsTrigger>
             <TabsTrigger value="products">Products</TabsTrigger>
             <TabsTrigger value="inventory">Inventory</TabsTrigger>
@@ -61,6 +63,7 @@ export default function Admin() {
             <TabsTrigger value="settings">Settings</TabsTrigger>
             <TabsTrigger value="blog">Blog</TabsTrigger>
           </TabsList>
+          <TabsContent value="reports" className="mt-6"><Reports /></TabsContent>
           <TabsContent value="blog" className="mt-6"><BlogEditor /></TabsContent>
           <TabsContent value="orders" className="mt-6"><OrdersTab /></TabsContent>
           <TabsContent value="inquiries" className="mt-6"><InquiriesTab /></TabsContent>
@@ -182,6 +185,14 @@ function OrdersTab() {
               </ul>
             </div>
           </div>
+          <label className="mt-4 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={!!o.exclude_reports} onChange={async e=>{
+              const {error}=await supabase.from("orders").update({exclude_reports:e.target.checked}).eq("id",o.id).select("id").single();
+              if(error) toast({title:"Report setting unchanged",description:error.message,variant:"destructive"});
+              void refetch();
+              void qc.invalidateQueries({queryKey:["shop-report"]});
+            }}/> Exclude test order from reports
+          </label>
           {o.notification && <div className="mt-3 text-sm">
             Admin email · {o.notification.state} · {o.notification.attempts} attempts {o.notification.detail}
             {o.notification.state !== "accepted" && o.status !== "cancelled" && <Button className="ml-3" size="sm" variant="outline" onClick={() => retryNotice(o.id)}>Retry email</Button>}
@@ -211,6 +222,10 @@ function OrdersTab() {
 
 // ============ INQUIRIES ============
 function InquiriesTab() {
+  const [find,setFind]=useState("");
+  const [dueOnly,setDueOnly]=useState(false);
+  const [stageFilter,setStageFilter]=useState("");
+  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Kathmandu"}).format(new Date());
   const qc = useQueryClient();
   const { data: inquiries = [], isError, isLoading, refetch } = useQuery({
     queryKey: ["admin-inquiries"], gcTime: 0, refetchInterval: 20000,
@@ -222,7 +237,8 @@ function InquiriesTab() {
   });
 
   const setStatus = async (id: string, status: "new" | "contacted" | "closed") => {
-    await supabase.from("wholesale_inquiries").update({ status }).eq("id", id);
+    const {error}=await supabase.from("wholesale_inquiries").update({ status }).eq("id", id).select("id").single();
+    if(error) toast({title:"Status unchanged",description:error.message,variant:"destructive"});
     qc.invalidateQueries({ queryKey: ["admin-inquiries"] });
   };
 
@@ -230,10 +246,29 @@ function InquiriesTab() {
   if (isError) return <Button onClick={()=>refetch()}>Inquiries unavailable. Retry</Button>;
   if (inquiries.length === 0) return <p className="text-muted-foreground">No wholesale inquiries yet.</p>;
 
+  const groups=new Map<string,typeof inquiries>();
+  for(const x of inquiries){
+    const key=x.lead_id||x.id;
+    if(!groups.has(key)) groups.set(key,[]);
+    groups.get(key)!.push(x);
+  }
+  const visible=Array.from(groups.entries()).filter(([key,list])=>{
+    const lead=list.find(x=>x.id===key)??list[list.length-1];
+    return (!stageFilter||lead.stage===stageFilter) && (!dueOnly|| (lead.status!=="closed"&&lead.follow_up&&lead.follow_up<=today)) &&
+      list.some(x=>[x.business,x.name,x.phone,x.owner_name,x.location].join(" ").toLowerCase().includes(find.trim().toLowerCase()));
+  });
   return (
     <div className="space-y-3">
-      {Array.from(new Set(inquiries.map(x=>x.lead_id))).map(key => {
-        const history = inquiries.filter(x=>x.lead_id===key);
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <Input className="max-w-xs" placeholder="Business, owner, phone or location" aria-label="Find wholesale business" value={find} onChange={e=>setFind(e.target.value)}/>
+        <select className="rounded-md border bg-background p-2" aria-label="Filter by lead stage" value={stageFilter} onChange={e=>setStageFilter(e.target.value)}>
+          <option value="">All stages</option>{["Inquiry","Sample","Tasting","Quote","First order","Repeat order"].map(s=><option key={s}>{s}</option>)}
+        </select>
+        <label><input type="checkbox" checked={dueOnly} onChange={e=>setDueOnly(e.target.checked)}/> Due or overdue</label>
+        <span role="status">{visible.length} of {groups.size} businesses</span>
+      </div>
+      {visible.map(([key,history]) => {
+
         const i = history.find(x=>x.id===key) ?? history[history.length-1];
         const last = history[0];
         return (
@@ -241,6 +276,7 @@ function InquiriesTab() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="font-serif text-lg">{i.business}</div>
+              {i.follow_up && i.follow_up<=today && i.status!=="closed" && <strong className="text-sm text-amber-800">Follow-up due · {i.follow_up}</strong>}
               <div className="text-sm text-muted-foreground">{last.name} · {last.phone} · {last.preferred_contact}
               </div><div className="text-sm">{last.business_type} · {last.location} · {last.request_kind}</div>
               <div className="mt-2 text-sm"><span className="text-muted-foreground">Monthly:</span> {last.monthly_demand}</div>
@@ -255,10 +291,10 @@ function InquiriesTab() {
           </div>
           <details className="mt-3 text-sm"><summary className="cursor-pointer">{history.length} requests · Original reference {key.slice(0,8).toUpperCase()}</summary>
           {history.map(x=><p key={x.id} className="mt-2 border-t pt-2">{new Date(x.created_at).toLocaleString()} · {x.name} · {x.phone} · {x.preferred_contact} · {x.request_kind} · {x.monthly_demand} · {x.notes}<small className="block break-all">{x.id}</small></p>)}</details>
-          <form key={[i.owner_name,i.follow_up,i.sample_status,i.stage,i.outcome].join("|")} className="mt-4 grid gap-3 text-sm md:grid-cols-4" onSubmit={async e=>{
+          <form key={[i.owner_name,i.follow_up,i.sample_status,i.stage,i.outcome,i.recurring_kg].join("|")} className="mt-4 grid gap-3 text-sm md:grid-cols-4" onSubmit={async e=>{
             e.preventDefault();
             const values = new FormData(e.currentTarget);
-            const {error}=await supabase.from("wholesale_inquiries").update({stage:String(values.get("stage")),owner_name:String(values.get("owner")),follow_up:String(values.get("date"))||null,sample_status:String(values.get("sample")),outcome:String(values.get("outcome"))}).eq("id",i.id);
+            const {error}=await supabase.from("wholesale_inquiries").update({recurring_kg:values.get("kg")===""?null:Number(values.get("kg")),stage:String(values.get("stage")),owner_name:String(values.get("owner")),follow_up:String(values.get("date"))||null,sample_status:String(values.get("sample")),outcome:String(values.get("outcome"))}).eq("id",i.id);
             toast({title:error?error.message:"Follow-up saved"});
             void qc.invalidateQueries({queryKey:["admin-inquiries"]});
           }}>
@@ -266,6 +302,7 @@ function InquiriesTab() {
             <label>Next follow-up<Input type="date" name="date" defaultValue={i.follow_up??""}/></label>
             <label>Sample<select name="sample" className="block h-10 w-full rounded-md border px-2" defaultValue={i.sample_status??"Not requested"}>{["Not requested","Requested","Sent","Tasted"].map(v=><option key={v}>{v}</option>)}</select></label>
             <label>Lead stage<select name="stage" defaultValue={i.stage} className="block h-10 w-full rounded border px-2">{["Inquiry","Sample","Tasting","Quote","First order","Repeat order"].map(s=><option key={s}>{s}</option>)}</select></label>
+            <label>Confirmed recurring kg/month<Input name="kg" type="number" min="0" max="9999999.99" step="0.01" defaultValue={i.recurring_kg??""}/></label>
             <label>Outcome<Input name="outcome" defaultValue={i.outcome??""}/></label>
             <Button type="submit">Save follow-up</Button>
           </form>

@@ -1,6 +1,7 @@
+import { shopEvent } from "@/lib/shopEvent";
 import { sampleCoffees } from "@/lib/sampleCoffees.js";
 import { grinds, reserved, type Grind } from "@/lib/grind";
-import { useEffect, useMemo, useState } from "react";
+import { useRef, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Minus, Plus, ShoppingBag, ArrowLeft } from "lucide-react";
@@ -23,6 +24,13 @@ export default function ProductPage() {
     enabled: !!slug,
   });
   const { data: allProducts = [] } = useQuery({ queryKey: ["products"], queryFn: fetchProducts });
+  const visit=useRef({id:"",added:false});
+  useEffect(()=>{
+    if(product?.active && product.id!==visit.current.id){
+      visit.current={id:product.id,added:false};
+      shopEvent("view");
+    }
+  },[product?.id,product?.active]);
   const [grind,setGrind] = useState<Grind>("Whole beans");
   const { add, items } = useCart();
   const [weight, setWeight] = useState<Weight>("250g");
@@ -72,6 +80,7 @@ export default function ProductPage() {
   const handleAdd = () => {
     if (!variant || outOfStock || qty > remaining) return;
     add(product.id, product.slug, variant.weight, qty, grind);
+    if(!visit.current.added){visit.current.added=true;shopEvent("add");}
     toast({ title: "Added to cart", description: `${product.name} (${variant.weight} · ${grind}) × ${qty}` });
   };
 

@@ -55,6 +55,7 @@ export default function Footer() {
             <li><a href="/blog" className="hover:text-accent">Coffee blog</a></li>
             <li><Link to="/story" className="hover:text-accent">Our story</Link></li>
             <li><Link to="/wholesale" className="hover:text-accent">Wholesale</Link></li>
+            <li><Link to="/shop-info" className="hover:text-accent">Delivery, help and privacy</Link></li>
             <li><a href="/#contact" className="hover:text-accent">Contact</a></li>
           </ul>
         </div>

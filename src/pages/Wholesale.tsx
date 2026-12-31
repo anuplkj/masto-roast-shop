@@ -86,6 +86,7 @@ export default function Wholesale() {
           <ul className="mt-6 space-y-4 text-foreground/80">
             <li><strong>Choose a sample.</strong> Tell us what you serve, from espresso to milk drinks or filter coffee.</li>
             <li><strong>Plan your supply.</strong> Share your location and monthly demand so we can discuss roasting and delivery.</li>
+            <li><strong>Custom roasting.</strong> Ask us about a roast profile for your café. The minimum is 14 kg per profile.</li>
             <li><strong>Get a quote.</strong> Ask about available blends, single origins and pricing for your volume.</li>
           </ul>
         </div>
@@ -121,7 +122,8 @@ export default function Wholesale() {
             <Label>Anything else? (optional)</Label>
             <Textarea rows={3} {...register("notes")} className="mt-1" />
           </div>
-          <Button type="submit" size="lg" disabled={submitting} className="bg-espresso text-cream hover:bg-espresso/90">
+          <a href="/shop-info" target="_blank" rel="noopener" className="block text-sm underline underline-offset-4">Delivery, order help and privacy ↗</a>
+            <Button type="submit" size="lg" disabled={submitting} className="bg-espresso text-cream hover:bg-espresso/90">
             {submitting ? "Sending…" : "Send inquiry"}
           </Button>
           {submitted && <p className="text-sm text-accent">Thanks — we'll be in touch shortly.</p>}

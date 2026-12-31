@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { CartProvider } from "@/context/CartContext";
 import Index from "./pages/Index.tsx";
+import ShopInfo from "./pages/ShopInfo";
 import Shop from "./pages/Shop.tsx";
 import ProductPage from "./pages/ProductPage.tsx";
 import Cart from "./pages/Cart.tsx";
@@ -31,6 +32,7 @@ const App = () => (
         <CartProvider>
           <Routes>
             <Route path="/" element={<Index />} />
+            <Route path="/shop-info" element={<ShopInfo />} />
             <Route path="/shop" element={<Shop />} />
             <Route path="/product/:slug" element={<ProductPage />} />
             <Route path="/cart" element={<Cart />} />

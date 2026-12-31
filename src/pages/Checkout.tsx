@@ -1,3 +1,4 @@
+import { shopEvent } from "@/lib/shopEvent";
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
@@ -138,6 +139,13 @@ export default function Checkout() {
     return () => { active = false; };
   }, [checkingUser, pending, purchased, navigate, user]);
 
+  const counted=useRef(false);
+  useEffect(()=>{
+    if(!counted.current && recovery==="ready" && !loading && !failed && !invalid && items.length && settings){
+      counted.current=true;
+      shopEvent("checkout");
+    }
+  },[recovery,loading,failed,invalid,items.length,settings]);
   const onSubmit = async (v: FormValues) => {
     if (import.meta.env.VITE_SAMPLE_CATALOGUE === "true") return;
     if (busy.current || loading || checkingUser || failed || invalid || !items.length || !settings) return;
@@ -271,6 +279,7 @@ export default function Checkout() {
               <div className="flex justify-between"><dt className="text-muted-foreground">Shipping</dt><dd>{shipping === 0 ? "Free" : formatNPR(shipping)}</dd></div>
               <div className="flex justify-between border-t border-border pt-2 text-base font-medium"><dt>Total</dt><dd>{formatNPR(total)}</dd></div>
             </dl>
+            <a href="/shop-info" target="_blank" rel="noopener" className="block text-sm underline underline-offset-4">Delivery, order help and privacy ↗</a>
             <Button type="submit" size="lg" className="mt-6 w-full bg-espresso text-cream hover:bg-espresso/90" disabled={import.meta.env.VITE_SAMPLE_CATALOGUE === "true" || submitting || invalid || loading || !!(appliedCode && couponCode?.trim().toUpperCase() !== appliedCode)}>
               {import.meta.env.VITE_SAMPLE_CATALOGUE === "true" ? "Orders paused for testing" : submitting ? "Placing…" : "Place order"}
             </Button>

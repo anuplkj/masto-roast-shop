@@ -13,7 +13,7 @@ export default async function handler(req,res){
   if(req.query.map==="1"){
    const [articles,products]=await Promise.all([read("blog_posts?published=eq.true&select=slug,updated_at"),read("products?active=eq.true&archived=eq.false&select=slug,updated_at")]);
    const item=(path,stamp)=>"<url><loc>"+esc(host+path)+"</loc>"+(stamp?"<lastmod>"+esc(stamp)+"</lastmod>":"")+"</url>";
-   const paths=["/","/shop","/story","/wholesale","/blog"].map(path=>item(path));
+   const paths=["/","/shop","/story","/wholesale","/shop-info","/blog"].map(path=>item(path));
    for(const p of articles)paths.push(item("/blog/"+encodeURIComponent(p.slug),p.updated_at));
    for(const p of products)if(!sampleCoffees.has(p.slug))paths.push(item("/product/"+encodeURIComponent(p.slug),p.updated_at));
    res.setHeader("Content-Type","application/xml; charset=utf-8");

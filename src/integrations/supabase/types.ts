@@ -136,6 +136,7 @@ export type Database = {
       }
       orders: {
         Row: {
+          exclude_reports: boolean
           packing_stage: string | null
           payment_state: string
           delivery_zone: string | null
@@ -156,6 +157,7 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          exclude_reports?: boolean
           packing_stage?: string | null
           payment_state?: string
           delivery_zone?: string | null
@@ -176,6 +178,7 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          exclude_reports?: boolean
           packing_stage?: string | null
           payment_state?: string
           delivery_zone?: string | null
@@ -465,6 +468,7 @@ export type Database = {
       }
       wholesale_inquiries: {
         Row: {
+          recurring_kg: number | null
           location: string | null
           business_type: string | null
           preferred_contact: string | null
@@ -486,6 +490,7 @@ export type Database = {
           status: Database["public"]["Enums"]["inquiry_status"]
         }
         Insert: {
+          recurring_kg?: number | null
           location?: string | null
           business_type?: string | null
           preferred_contact?: string | null
@@ -507,6 +512,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["inquiry_status"]
         }
         Update: {
+          recurring_kg?: number | null
           location?: string | null
           business_type?: string | null
           preferred_contact?: string | null
@@ -534,6 +540,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      shop_report: { Args: { days_back: number }; Returns: Json }
+      shop_event: { Args: { event_name: string }; Returns: undefined }
       shop_inventory: { Args: { bag?: string | null; older_than?: number | null }; Returns: Json }
       shop_stock_change: { Args: { bag: string; expected: number; expected_limit: number; operation: string; amount: number; reason: string }; Returns: undefined }
       admin_queue: { Args: { search_term: string; status_filter: string; day_filter: string; page_number: number }; Returns: Json }
