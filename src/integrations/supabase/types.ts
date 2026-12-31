@@ -199,6 +199,7 @@ export type Database = {
       }
       product_variants: {
         Row: {
+          low_stock_at: number
           created_at: string
           id: string
           price_npr: number
@@ -207,6 +208,7 @@ export type Database = {
           weight: Database["public"]["Enums"]["weight_option"]
         }
         Insert: {
+          low_stock_at?: number
           created_at?: string
           id?: string
           price_npr: number
@@ -215,6 +217,7 @@ export type Database = {
           weight: Database["public"]["Enums"]["weight_option"]
         }
         Update: {
+          low_stock_at?: number
           created_at?: string
           id?: string
           price_npr?: number
@@ -531,6 +534,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      shop_inventory: { Args: { bag?: string | null; older_than?: number | null }; Returns: Json }
+      shop_stock_change: { Args: { bag: string; expected: number; expected_limit: number; operation: string; amount: number; reason: string }; Returns: undefined }
       admin_queue: { Args: { search_term: string; status_filter: string; day_filter: string; page_number: number }; Returns: Json }
       save_catalogue: { Args: { p_product: Json; p_before?: Json }; Returns: string }
       store_settings: { Args: Record<never, never>; Returns: Json }

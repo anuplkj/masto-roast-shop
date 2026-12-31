@@ -4,6 +4,7 @@ export type Weight = "250g" | "500g" | "1kg";
 export const WEIGHTS: Weight[] = ["250g", "500g", "1kg"];
 
 export interface ProductVariant {
+  low_stock_at?: number;
   id: string;
   product_id: string;
   weight: Weight;

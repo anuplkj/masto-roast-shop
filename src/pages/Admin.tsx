@@ -1,3 +1,4 @@
+import Inventory from "@/components/Inventory";
 import { area, label, method, printSlip, stage } from "@/lib/fulfilment";
 import { productErrors } from "@/lib/catalogueChecks";
 import BlogEditor from "@/components/BlogEditor";
@@ -52,6 +53,7 @@ export default function Admin() {
             <TabsTrigger value="orders">Orders</TabsTrigger>
             <TabsTrigger value="inquiries">Wholesale</TabsTrigger>
             <TabsTrigger value="products">Products</TabsTrigger>
+            <TabsTrigger value="inventory">Inventory</TabsTrigger>
             <TabsTrigger value="gallery">Gallery</TabsTrigger>
             <TabsTrigger value="testimonials">Testimonials</TabsTrigger>
             <TabsTrigger value="branding">Branding</TabsTrigger>
@@ -63,6 +65,7 @@ export default function Admin() {
           <TabsContent value="orders" className="mt-6"><OrdersTab /></TabsContent>
           <TabsContent value="inquiries" className="mt-6"><InquiriesTab /></TabsContent>
           <TabsContent value="products" className="mt-6"><ProductsTab /></TabsContent>
+          <TabsContent value="inventory" className="mt-6"><Inventory /></TabsContent>
           <TabsContent value="gallery" className="mt-6"><GalleryTab /></TabsContent>
           <TabsContent value="testimonials" className="mt-6"><TestimonialsTab /></TabsContent>
           <TabsContent value="branding" className="mt-6"><BrandingTab /></TabsContent>
@@ -341,7 +344,10 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
   const [saving,setSaving]=useState(false);
   const [checked, setChecked] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [stockReason,setStockReason]=useState("");
+  const changedStock=p.variants.some(v=>v.stock!==product.variants.find(old=>old.id===v.id)?.stock);
   const errors = productErrors(p);
+  if(changedStock&&!stockReason.trim()) errors.stock_reason="Add a reason for this stock correction.";
   const field = (key: string, label: string) => ({
     id: p.id + "-" + key,
     "aria-label": label,
@@ -361,10 +367,11 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
       return;
     }
     setSaving(true);
-    const {error}=await supabase.rpc("save_catalogue",{p_product:p as unknown as Json,p_before:product as unknown as Json});
+    const {error}=await supabase.rpc("save_catalogue",{p_product:{...p,stock_reason:stockReason.trim()} as unknown as Json,p_before:product as unknown as Json});
     setSaving(false);
     if(error){toast({title:"No changes saved",description:error.message,variant:"destructive"});return;}
     setChecked(false);
+    setStockReason("");
     toast({title:p.active?"Published":"Saved privately"});
     onChange();
   };
@@ -403,7 +410,7 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
         <div className="flex items-center gap-3">
           <span className="text-xs text-muted-foreground">Stock: {p.variants.reduce((a, v) => a + v.stock, 0)}</span>
           <span className={`text-xs ${p.active ? "text-accent" : "text-muted-foreground"}`}>{p.active ? "Active" : p.archived ? "Archived" : "Draft"}</span>
-            {p.variants.some(v=>v.stock<=5) && <span className="text-sm text-amber-800">Low stock · {p.variants.filter(v=>v.stock<=5).map(v=>v.weight).join(", ")}</span>}
+            {p.variants.some(v=>v.stock<=(v.low_stock_at??5)) && <span className="text-sm text-amber-800">Low stock · {p.variants.filter(v=>v.stock<=(v.low_stock_at??5)).map(v=>v.weight).join(", ")}</span>}
         </div>
       </summary>
       <div className="mt-4 grid gap-4 border-t border-border pt-4 md:grid-cols-2">
@@ -448,6 +455,10 @@ function ProductRow({ product, onChange }: { product: Product; onChange: () => v
           <Button variant="outline" onClick={()=>update({archived:!p.archived,active:false,featured:false})}>{p.archived?"Restore as draft":"Archive"}</Button>
           <Button variant="outline" onClick={()=>setPreview(!preview)}>Toggle preview</Button>
         </div>
+        {changedStock && <label className="text-sm md:col-span-2">Reason for stock correction
+          <Input {...field("stock_reason","Reason for stock correction")} value={stockReason} maxLength={240} onChange={e=>setStockReason(e.target.value)} placeholder="Use Inventory for roasted stock, offline sales and physical counts."/>
+          {hint("stock_reason")}
+        </label>}
         {preview && <div className="md:col-span-2 rounded-xl border bg-card p-4 grid gap-5 sm:grid-cols-2"><ProductImage className="aspect-[5/3]" src={p.image_url} alt={p.name}/><div><h3 className="font-serif text-2xl">{p.name}</h3><p>{p.origin} · {p.roast} · {p.process}</p><p>{p.flavor_notes.join(" · ")}</p><p>{p.brew_recommendations.join(", ")}</p><p>{p.dispatch_note}</p>{p.variants.map(v=><p key={v.id}>{v.weight} · {formatNPR(v.price_npr)} · {v.stock} bags</p>)}</div></div>}
         <div className="flex justify-between gap-2 md:col-span-2">
           <Button disabled={saving || uploading} onClick={save} className="bg-espresso text-cream hover:bg-espresso/90">Save changes</Button>
